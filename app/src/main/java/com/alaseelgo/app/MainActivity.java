@@ -14,6 +14,8 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Process;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.text.Editable;
@@ -42,6 +44,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends Activity {
     private static final int REQ_MEDIA = 41;
@@ -51,6 +54,11 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private Db db;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService imageWorker = Executors.newFixedThreadPool(2);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicInteger searchVersion = new AtomicInteger(0);
+    private Runnable pendingSearch;
     private volatile boolean scanning = false;
     private TessBaseAPI tess;
     private File tessDir;
@@ -72,13 +80,13 @@ public class MainActivity extends Activity {
         TextView sub = new TextView(this); sub.setText("البحث الذكي داخل صور المنتجات"); sub.setTextSize(15); sub.setTextColor(0xFF526477); sub.setGravity(Gravity.CENTER); sub.setPadding(0, dp(4), 0, dp(18)); root.addView(sub);
 
         searchBox = new EditText(this); searchBox.setSingleLine(true); searchBox.setTextSize(17); searchBox.setHint("اكتب أي كلمة أو رقم داخل الصورة…"); searchBox.setPadding(dp(14), dp(12), dp(14), dp(12)); searchBox.setBackgroundColor(0xFFFFFFFF); root.addView(searchBox, new LinearLayout.LayoutParams(-1, dp(56)));
-        searchBox.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){ showMatches(s.toString()); } public void afterTextChanged(Editable e){} });
+        searchBox.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){ scheduleSearch(s.toString()); } public void afterTextChanged(Editable e){} });
 
         Button scan = new Button(this); scan.setText("فحص الصور الجديدة / إعادة الفحص"); scan.setOnClickListener(v -> { if (hasMediaPermission()) scanGallery(false); else requestMediaPermission(); }); root.addView(scan);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(5)));
         status = new TextView(this); status.setText("جاهز للبحث"); status.setTextColor(0xFF526477); status.setTextSize(13); status.setPadding(0, dp(8), 0, dp(12)); root.addView(status);
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
-        showMatches("");
+        scheduleSearch("");
     }
 
     private boolean hasMediaPermission() {
@@ -126,7 +134,7 @@ public class MainActivity extends Activity {
                             bounds.inJustDecodeBounds = true;
                             BitmapFactory.decodeStream(in, null, bounds);
                             int sample = 1;
-                            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2;
+                            while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2;
                             try (InputStream imageIn = getContentResolver().openInputStream(p.uri)) {
                                 BitmapFactory.Options opts = new BitmapFactory.Options();
                                 opts.inSampleSize = sample;
@@ -155,7 +163,7 @@ public class MainActivity extends Activity {
                     String note = hasFullMediaPermission() ? "" : " — تنبيه: الوصول حالياً لصور محددة فقط. افتح إعدادات التطبيق ثم الأذونات واختر السماح بكل الصور.";
                     status.setText("اكتمل الفحص: " + count + " صورة، تمت قراءة " + newCount + " صورة." + note);
                     progress.setVisibility(View.GONE);
-                    showMatches(searchBox.getText().toString());
+                    scheduleSearch(searchBox.getText().toString());
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> { status.setText("تعذر تجهيز محرك القراءة. تحقق من اتصال الإنترنت أول مرة ثم أعد المحاولة."); progress.setVisibility(View.GONE); });
@@ -178,7 +186,7 @@ public class MainActivity extends Activity {
             tess.clear();
             if (first != null) combined.append(first.trim());
 
-            if (combined.length() < 45) {
+            if (combined.length() < 15) {
                 tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
                 tess.setImage(bmp);
                 String sparse = tess.getUTF8Text();
@@ -189,31 +197,7 @@ public class MainActivity extends Activity {
                 }
             }
 
-            if (combined.length() < 45 && bmp.getWidth() > 300 && bmp.getHeight() > 300) {
-                int halfW = bmp.getWidth() / 2;
-                int halfH = bmp.getHeight() / 2;
-                for (int y = 0; y < 2; y++) {
-                    for (int x = 0; x < 2; x++) {
-                        int left = x * halfW;
-                        int top = y * halfH;
-                        int width = (x == 1) ? bmp.getWidth() - left : halfW;
-                        int height = (y == 1) ? bmp.getHeight() - top : halfH;
-                        Bitmap tile = Bitmap.createBitmap(bmp, left, top, width, height);
-                        try {
-                            tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
-                            tess.setImage(tile);
-                            String part = tess.getUTF8Text();
-                            if (part != null && !part.trim().isEmpty()) {
-                                if (combined.length() > 0) combined.append(" ");
-                                combined.append(part.trim());
-                            }
-                        } finally {
-                            tess.clear();
-                            tile.recycle();
-                        }
-                    }
-                }
-            }
+
         } catch (OutOfMemoryError oom) {
             tess.clear();
             System.gc();
@@ -256,26 +240,59 @@ public class MainActivity extends Activity {
         return list;
     }
 
-    private void showMatches(String query) {
-        if (results == null) return;
+    private void scheduleSearch(String query) {
+        final String requested = query == null ? "" : query;
+        final int version = searchVersion.incrementAndGet();
+        if (pendingSearch != null) mainHandler.removeCallbacks(pendingSearch);
+        pendingSearch = () -> searchWorker.execute(() -> {
+            ArrayList<Db.Hit> hits = requested.trim().isEmpty() ? db.recent() : db.search(normalize(requested));
+            if (version != searchVersion.get()) return;
+            runOnUiThread(() -> { if (version == searchVersion.get()) renderMatches(requested, hits); });
+        });
+        mainHandler.postDelayed(pendingSearch, 250);
+    }
+
+    private void renderMatches(String query, ArrayList<Db.Hit> hits) {
+        if (results == null || isFinishing()) return;
         results.removeAllViews();
-        ArrayList<Db.Hit> hits = query.trim().isEmpty() ? db.recent() : db.search(normalize(query));
         if (query.trim().isEmpty()) { TextView hint=new TextView(this); hint.setText("اكتب رقم القطعة أو أي كلمة مطبوعة للبحث، أو تصفح الصور المفهرسة أدناه."); hint.setTextColor(0xFF526477); hint.setPadding(0,dp(16),0,dp(8)); results.addView(hint); }
         if (hits.isEmpty()) { TextView empty=new TextView(this); empty.setText("لا توجد نتائج بعد. تأكد من اكتمال فحص الصور."); empty.setTextColor(0xFF526477); empty.setPadding(0,dp(16),0,0); results.addView(empty); return; }
         TextView count=new TextView(this); count.setText((query.trim().isEmpty() ? "الصور المفهرسة: " : "النتائج: ") + hits.size()); count.setTextColor(0xFF102B46); count.setTypeface(null,1); count.setPadding(0,dp(10),0,dp(8)); results.addView(count);
-        for (Db.Hit hit : hits) {
+        int shown = Math.min(hits.size(), 60);
+        for (int index=0; index<shown; index++) {
+            Db.Hit hit = hits.get(index);
             LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.HORIZONTAL); card.setPadding(dp(10),dp(10),dp(10),dp(10)); card.setBackgroundColor(0xFFFFFFFF); LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(112)); cp.bottomMargin=dp(8); results.addView(card,cp);
             ImageView image=new ImageView(this); image.setScaleType(ImageView.ScaleType.CENTER_CROP); card.addView(image,new LinearLayout.LayoutParams(dp(92),-1));
-            try { image.setImageURI(Uri.parse(hit.uri)); } catch(Exception ignored){}
+            image.setTag(hit.uri);
+            imageWorker.execute(() -> {
+                Bitmap thumb = null;
+                try (InputStream thumbIn = getContentResolver().openInputStream(Uri.parse(hit.uri))) {
+                    if (thumbIn != null) {
+                        BitmapFactory.Options o = new BitmapFactory.Options();
+                        o.inSampleSize = 8; o.inPreferredConfig = Bitmap.Config.RGB_565;
+                        thumb = BitmapFactory.decodeStream(thumbIn, null, o);
+                    }
+                } catch (Exception ignored) { }
+                final Bitmap result = thumb;
+                if (result != null) runOnUiThread(() -> {
+                    if (image.getTag() != null && hit.uri.equals(image.getTag())) image.setImageBitmap(result);
+                    else result.recycle();
+                });
+            });
             LinearLayout details=new LinearLayout(this); details.setOrientation(LinearLayout.VERTICAL); details.setPadding(dp(12),0,0,0); card.addView(details,new LinearLayout.LayoutParams(0,-1,1));
             TextView name=new TextView(this); name.setText(hit.name); name.setTextColor(0xFF102B46); name.setTypeface(null,1); name.setTextSize(14); details.addView(name);
             TextView snippet=new TextView(this); snippet.setText(hit.text.length()>110?hit.text.substring(0,110)+"…":hit.text); snippet.setTextColor(0xFF526477); snippet.setTextSize(11); details.addView(snippet);
             card.setOnClickListener(v -> { Intent i=new Intent(Intent.ACTION_VIEW); i.setDataAndType(Uri.parse(hit.uri),"image/*"); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); try { startActivity(i); } catch(Exception e){ Toast.makeText(this,"تعذر فتح الصورة",Toast.LENGTH_SHORT).show(); } });
         }
+        if (hits.size() > shown) {
+            TextView more = new TextView(this);
+            more.setText("يتم عرض أول " + shown + " نتيجة لتسريع التطبيق. أضف كلمة أو رقماً لتضييق البحث.");
+            more.setTextColor(0xFF526477); more.setPadding(0,dp(8),0,dp(12)); results.addView(more);
+        }
     }
     private static String normalize(String s) { if (s == null) return ""; String v = s.toLowerCase(Locale.ROOT).replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ٱ','ا').replace('ى','ي').replace('ة','ه').replace("ـ","").replaceAll("[\\u064B-\\u065F\\u0670]",""); StringBuilder out = new StringBuilder(); for (int i=0;i<v.length();i++) { char ch=v.charAt(i); if (ch>='٠' && ch<='٩') ch=(char)('0'+(ch-'٠')); else if (ch>='۰' && ch<='۹') ch=(char)('0'+(ch-'۰')); out.append(ch); } return out.toString().replaceAll("\\s+"," ").trim(); }
     private int dp(int x){ return (int)(x*getResources().getDisplayMetrics().density+0.5f); }
-    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdown(); }
+    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdownNow(); searchWorker.shutdownNow(); imageWorker.shutdownNow(); mainHandler.removeCallbacksAndMessages(null); }
 
     static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
     static class Db extends SQLiteOpenHelper {
