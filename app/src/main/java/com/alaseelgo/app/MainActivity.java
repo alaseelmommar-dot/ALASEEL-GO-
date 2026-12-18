@@ -33,6 +33,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.googlecode.tesseract.android.TessBaseAPI;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.label.ImageLabel;
+import com.google.mlkit.vision.label.ImageLabeler;
+import com.google.mlkit.vision.label.ImageLabeling;
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
+import com.google.android.gms.tasks.Tasks;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -43,6 +49,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,6 +71,7 @@ public class MainActivity extends Activity {
     private Runnable pendingSearch;
     private volatile boolean scanning = false;
     private TessBaseAPI tess;
+    private ImageLabeler imageLabeler;
     private File tessDir;
 
     @Override public void onCreate(Bundle state) {
@@ -161,7 +169,7 @@ public class MainActivity extends Activity {
                                     opts.inPreferredConfig = Bitmap.Config.RGB_565;
                                     Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
                                     if (bmp != null) {
-                                        String text = normalize(recognizeImage(bmp));
+                                        String text = normalize(recognizeImage(bmp) + " " + describeImage(bmp));
                                         db.put(p.uri.toString(), p.name, text, p.date);
                                         if (text.trim().isEmpty()) noText++; else readWithText++;
                                         bmp.recycle();
@@ -197,6 +205,10 @@ public class MainActivity extends Activity {
                 if (tess != null) {
                     try { tess.recycle(); } catch (Exception ignored) { }
                     tess = null;
+                }
+                if (imageLabeler != null) {
+                    try { imageLabeler.close(); } catch (Exception ignored) { }
+                    imageLabeler = null;
                 }
                 scanning = false;
             }
@@ -241,6 +253,26 @@ public class MainActivity extends Activity {
         tess = new TessBaseAPI();
         if (!tess.init(tessDir.getAbsolutePath(), "ara+eng")) throw new Exception("Tesseract init failed");
         tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+        imageLabeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS);
+    }
+    private String describeImage(Bitmap bmp) {
+        if (imageLabeler == null) return "";
+        StringBuilder tags = new StringBuilder();
+        try {
+            java.util.List<ImageLabel> labels = Tasks.await(imageLabeler.process(InputImage.fromBitmap(bmp, 0)), 25, TimeUnit.SECONDS);
+            for (ImageLabel label : labels) {
+                if (label.getConfidence() < 0.48f) continue;
+                String name = label.getText().toLowerCase(Locale.ROOT);
+                tags.append(" ").append(name);
+                if (name.contains("faucet") || name.contains("tap") || name.contains(" plumbing")) tags.append(" حنفية خلاط صنبور مغسلة faucet tap mixer");
+                if (name.contains("toilet") || name.contains("toilette")) tags.append(" مرحاض تواليت كرسي حمام wc toilet");
+                if (name.contains("sink") || name.contains("washbasin") || name.contains("basin")) tags.append(" مغسلة حوض lavabo sink basin");
+                if (name.contains("shower") || name.contains("bath")) tags.append(" دش شاور بانيو حمام shower bathtub");
+                if (name.contains("mirror")) tags.append(" مرآة مراية mirror");
+                if (name.contains("furniture") || name.contains("cabinet")) tags.append(" خزانة حمام اثاث حمام cabinet furniture");
+            }
+        } catch (Exception ignored) { }
+        return tags.toString();
     }
     private void downloadIfMissing(String lang, File target) throws Exception {
         if (target.exists() && target.length() > 100000) return;
@@ -324,7 +356,7 @@ public class MainActivity extends Activity {
 
     static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
     static class Db extends SQLiteOpenHelper {
-        Db(Activity a){super(a,"alaseel_go.db",null,1);} public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){}
+        Db(Activity a){super(a,"alaseel_go.db",null,2);} public void onCreate(SQLiteDatabase d){createTable(d);} private void createTable(SQLiteDatabase d){d.execSQL("CREATE TABLE IF NOT EXISTS images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){d.execSQL("DROP TABLE IF EXISTS images");createTable(d);}
         synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}} synchronized boolean hasReadableText(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=? AND body IS NOT NULL AND LENGTH(TRIM(body))>0",new String[]{uri})){return c.moveToFirst();}}
         synchronized void put(String uri,String name,String body,long date){ContentValues v=new ContentValues();v.put("uri",uri);v.put("name",name);v.put("body",body);v.put("date",date);getWritableDatabase().insertWithOnConflict("images",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
         synchronized ArrayList<Hit> recent(){ArrayList<Hit> a=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images ORDER BY date DESC LIMIT 150",null)){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
