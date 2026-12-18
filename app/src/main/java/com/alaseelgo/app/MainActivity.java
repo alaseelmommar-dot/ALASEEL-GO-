@@ -17,6 +17,7 @@ import android.os.Process;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Bundle;
+import android.util.Size;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.Editable;
@@ -155,36 +156,25 @@ public class MainActivity extends Activity {
                 for (Photo p : photos) {
                     if (onlyNew && db.hasReadableText(p.uri.toString())) { done++; skipped++; continue; }
                     db.put(p.uri.toString(), p.name, "", p.date);
-                    try (InputStream in = getContentResolver().openInputStream(p.uri)) {
-                        if (in != null) {
-                            BitmapFactory.Options bounds = new BitmapFactory.Options();
-                            bounds.inJustDecodeBounds = true;
-                            BitmapFactory.decodeStream(in, null, bounds);
-                            int sample = 1;
-                            while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2;
-                            try (InputStream imageIn = getContentResolver().openInputStream(p.uri)) {
-                                if (imageIn != null) {
-                                    BitmapFactory.Options opts = new BitmapFactory.Options();
-                                    opts.inSampleSize = sample;
-                                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
-                                    Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
-                                    if (bmp != null) {
-                                        String text = normalize(recognizeImage(bmp) + " " + describeImage(bmp));
-                                        db.put(p.uri.toString(), p.name, text, p.date);
-                                        if (text.trim().isEmpty()) noText++; else readWithText++;
-                                        bmp.recycle();
-                                    } else {
-                                        db.put(p.uri.toString(), p.name, "", p.date);
-                                        failed++;
-                                    }
-                                } else { failed++; }
+                    try {
+                        Bitmap bmp = decodePhotoBitmap(p.uri);
+                        if (bmp != null) {
+                            try {
+                                String text = normalize(recognizeImage(bmp) + " " + describeImage(bmp));
+                                db.put(p.uri.toString(), p.name, text, p.date);
+                                if (text.trim().isEmpty()) noText++; else readWithText++;
+                            } finally {
+                                bmp.recycle();
                             }
-                        } else { failed++; }
+                        } else {
+                            db.put(p.uri.toString(), p.name, "", p.date);
+                            failed++;
+                        }
                     } catch (OutOfMemoryError oom) {
                         db.put(p.uri.toString(), p.name, "", p.date);
                         failed++;
                         System.gc();
-                    } catch (Exception ignored) {
+                    } catch (Exception error) {
                         db.put(p.uri.toString(), p.name, "", p.date);
                         failed++;
                     }
@@ -213,6 +203,36 @@ public class MainActivity extends Activity {
                 scanning = false;
             }
         });
+    }
+
+    private Bitmap decodePhotoBitmap(Uri uri) {
+        // Prefer Android's media thumbnail pipeline; it supports formats that
+        // BitmapFactory stream decoding may not handle consistently.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                return getContentResolver().loadThumbnail(uri, new Size(1600, 1600), null);
+            } catch (Exception ignored) { }
+            catch (OutOfMemoryError oom) { System.gc(); }
+        }
+        // Fallback for older Android versions and providers without thumbnails.
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(in, null, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2;
+            try (InputStream imageIn = getContentResolver().openInputStream(uri)) {
+                if (imageIn == null) return null;
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                opts.inPreferredConfig = Bitmap.Config.RGB_565;
+                return BitmapFactory.decodeStream(imageIn, null, opts);
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private String recognizeImage(Bitmap bmp) {
