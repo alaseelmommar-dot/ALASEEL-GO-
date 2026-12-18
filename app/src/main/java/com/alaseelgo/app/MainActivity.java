@@ -119,28 +119,34 @@ public class MainActivity extends Activity {
                 int done = 0, added = 0;
                 for (Photo p : photos) {
                     if (onlyNew && db.hasReadableText(p.uri.toString())) { done++; continue; }
+                    db.put(p.uri.toString(), p.name, "", p.date);
                     try (InputStream in = getContentResolver().openInputStream(p.uri)) {
                         if (in != null) {
                             BitmapFactory.Options bounds = new BitmapFactory.Options();
                             bounds.inJustDecodeBounds = true;
                             BitmapFactory.decodeStream(in, null, bounds);
                             int sample = 1;
-                            while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2;
+                            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2;
                             try (InputStream imageIn = getContentResolver().openInputStream(p.uri)) {
                                 BitmapFactory.Options opts = new BitmapFactory.Options();
                                 opts.inSampleSize = sample;
                                 opts.inPreferredConfig = Bitmap.Config.RGB_565;
                                 Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
-                            if (bmp != null) {
-                                tess.setImage(bmp); String text = tess.getUTF8Text(); tess.clear();
-                                db.put(p.uri.toString(), p.name, normalize(text == null ? "" : text), p.date);
-                                bmp.recycle(); added++;
+                                if (bmp != null) {
+                                    String text = recognizeImage(bmp);
+                                    db.put(p.uri.toString(), p.name, normalize(text), p.date);
+                                    bmp.recycle(); added++;
+                                } else {
+                                    db.put(p.uri.toString(), p.name, "", p.date);
                                 }
                             }
                         }
                     } catch (OutOfMemoryError oom) {
+                        db.put(p.uri.toString(), p.name, "", p.date);
                         System.gc();
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) {
+                        db.put(p.uri.toString(), p.name, "", p.date);
+                    }
                     done++;
                     if (done % 5 == 0) { final int d=done, total=photos.size(); runOnUiThread(() -> status.setText("تم فحص " + d + " من " + total + " صورة…")); }
                 }
@@ -161,6 +167,60 @@ public class MainActivity extends Activity {
                 scanning = false;
             }
         });
+    }
+
+    private String recognizeImage(Bitmap bmp) {
+        StringBuilder combined = new StringBuilder();
+        try {
+            tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+            tess.setImage(bmp);
+            String first = tess.getUTF8Text();
+            tess.clear();
+            if (first != null) combined.append(first.trim());
+
+            if (combined.length() < 45) {
+                tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
+                tess.setImage(bmp);
+                String sparse = tess.getUTF8Text();
+                tess.clear();
+                if (sparse != null && sparse.trim().length() > combined.length()) {
+                    combined.setLength(0);
+                    combined.append(sparse.trim());
+                }
+            }
+
+            if (combined.length() < 45 && bmp.getWidth() > 300 && bmp.getHeight() > 300) {
+                int halfW = bmp.getWidth() / 2;
+                int halfH = bmp.getHeight() / 2;
+                for (int y = 0; y < 2; y++) {
+                    for (int x = 0; x < 2; x++) {
+                        int left = x * halfW;
+                        int top = y * halfH;
+                        int width = (x == 1) ? bmp.getWidth() - left : halfW;
+                        int height = (y == 1) ? bmp.getHeight() - top : halfH;
+                        Bitmap tile = Bitmap.createBitmap(bmp, left, top, width, height);
+                        try {
+                            tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
+                            tess.setImage(tile);
+                            String part = tess.getUTF8Text();
+                            if (part != null && !part.trim().isEmpty()) {
+                                if (combined.length() > 0) combined.append(" ");
+                                combined.append(part.trim());
+                            }
+                        } finally {
+                            tess.clear();
+                            tile.recycle();
+                        }
+                    }
+                }
+            }
+        } catch (OutOfMemoryError oom) {
+            tess.clear();
+            System.gc();
+        } finally {
+            tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+        }
+        return combined.toString();
     }
 
     private void ensureTess() throws Exception {
@@ -199,10 +259,10 @@ public class MainActivity extends Activity {
     private void showMatches(String query) {
         if (results == null) return;
         results.removeAllViews();
-        ArrayList<Db.Hit> hits = db.search(normalize(query));
-        if (query.trim().isEmpty()) { TextView hint=new TextView(this); hint.setText("اكتب رقم القطعة أو أي كلمة مطبوعة داخل الصورة للعثور عليها."); hint.setTextColor(0xFF526477); hint.setPadding(0,dp(16),0,0); results.addView(hint); return; }
+        ArrayList<Db.Hit> hits = query.trim().isEmpty() ? db.recent() : db.search(normalize(query));
+        if (query.trim().isEmpty()) { TextView hint=new TextView(this); hint.setText("اكتب رقم القطعة أو أي كلمة مطبوعة للبحث، أو تصفح الصور المفهرسة أدناه."); hint.setTextColor(0xFF526477); hint.setPadding(0,dp(16),0,dp(8)); results.addView(hint); }
         if (hits.isEmpty()) { TextView empty=new TextView(this); empty.setText("لا توجد نتائج بعد. تأكد من اكتمال فحص الصور."); empty.setTextColor(0xFF526477); empty.setPadding(0,dp(16),0,0); results.addView(empty); return; }
-        TextView count=new TextView(this); count.setText("النتائج: " + hits.size()); count.setTextColor(0xFF102B46); count.setTypeface(null,1); count.setPadding(0,dp(10),0,dp(8)); results.addView(count);
+        TextView count=new TextView(this); count.setText((query.trim().isEmpty() ? "الصور المفهرسة: " : "النتائج: ") + hits.size()); count.setTextColor(0xFF102B46); count.setTypeface(null,1); count.setPadding(0,dp(10),0,dp(8)); results.addView(count);
         for (Db.Hit hit : hits) {
             LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.HORIZONTAL); card.setPadding(dp(10),dp(10),dp(10),dp(10)); card.setBackgroundColor(0xFFFFFFFF); LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(112)); cp.bottomMargin=dp(8); results.addView(card,cp);
             ImageView image=new ImageView(this); image.setScaleType(ImageView.ScaleType.CENTER_CROP); card.addView(image,new LinearLayout.LayoutParams(dp(92),-1));
@@ -222,6 +282,7 @@ public class MainActivity extends Activity {
         Db(Activity a){super(a,"alaseel_go.db",null,1);} public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){}
         synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}} synchronized boolean hasReadableText(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=? AND body IS NOT NULL AND LENGTH(TRIM(body))>0",new String[]{uri})){return c.moveToFirst();}}
         synchronized void put(String uri,String name,String body,long date){ContentValues v=new ContentValues();v.put("uri",uri);v.put("name",name);v.put("body",body);v.put("date",date);getWritableDatabase().insertWithOnConflict("images",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
+        synchronized ArrayList<Hit> recent(){ArrayList<Hit> a=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images ORDER BY date DESC LIMIT 150",null)){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
         synchronized ArrayList<Hit> search(String q){ArrayList<Hit> a=new ArrayList<>();if(q==null||q.isEmpty())return a;String[] words=q.split(" ");StringBuilder where=new StringBuilder();ArrayList<String> args=new ArrayList<>();for(String w:words){if(w.isEmpty())continue;if(where.length()>0)where.append(" OR ");where.append("(body LIKE ? OR name LIKE ?)");args.add("%"+w+"%");args.add("%"+w+"%");}if(where.length()==0)return a;try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images WHERE "+where+" ORDER BY date DESC LIMIT 300",args.toArray(new String[0]))){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
         static class Hit{String uri,name,text;Hit(String u,String n,String t){uri=u;name=n;text=t==null?"":t;}}
     }
