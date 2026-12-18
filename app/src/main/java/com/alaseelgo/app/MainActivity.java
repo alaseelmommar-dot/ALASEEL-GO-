@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
     }
     private static String normalize(String s) { return s.toLowerCase(Locale.ROOT).replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ى','ي').replace('ة','ه').replace("ـ","").replaceAll("[\\u064B-\\u065F]","").replaceAll("\\s+"," ").trim(); }
     private int dp(int x){ return (int)(x*getResources().getDisplayMetrics().density+0.5f); }
-    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdown(); if(tess!=null){ tess.end(); tess=null; } }
+    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdown(); if(tess!=null){ tess.recycle(); tess=null; } }
 
     static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
     static class Db extends SQLiteOpenHelper {
