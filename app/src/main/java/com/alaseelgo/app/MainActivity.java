@@ -89,7 +89,16 @@ public class MainActivity extends Activity {
         root.setPadding(dp(18), dp(20), dp(18), dp(20)); root.setBackgroundColor(0xFFF5F7FA);
         scroll.addView(root); setContentView(scroll);
 
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_alaseel_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(124), dp(124));
+        logoParams.gravity = Gravity.CENTER;
+        logoParams.bottomMargin = dp(8);
+        root.addView(logo, logoParams);
+
         TextView brand = new TextView(this); brand.setText("ALASEEL GO"); brand.setTextSize(28); brand.setTextColor(0xFF102B46); brand.setGravity(Gravity.CENTER); brand.setTypeface(null, 1); root.addView(brand);
+        TextView madeIn = new TextView(this); madeIn.setText("صنع فلسطيني"); madeIn.setTextSize(9); madeIn.setTextColor(0xFF168BFF); madeIn.setGravity(Gravity.CENTER); madeIn.setPadding(0, 0, 0, dp(5)); root.addView(madeIn);
         TextView sub = new TextView(this); sub.setText("البحث الذكي داخل صور المنتجات"); sub.setTextSize(15); sub.setTextColor(0xFF526477); sub.setGravity(Gravity.CENTER); sub.setPadding(0, dp(4), 0, dp(18)); root.addView(sub);
 
         searchBox = new EditText(this); searchBox.setSingleLine(true); searchBox.setTextSize(17); searchBox.setHint("اكتب أي كلمة أو رقم داخل الصورة…"); searchBox.setPadding(dp(14), dp(12), dp(14), dp(12)); searchBox.setBackgroundColor(0xFFFFFFFF); root.addView(searchBox, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -325,87 +334,4 @@ public class MainActivity extends Activity {
 
     private ArrayList<Photo> loadPhotos() {
         ArrayList<Photo> list = new ArrayList<>();
-        Uri collection = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                ? MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-                : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        String[] projection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_ADDED};
-        try (Cursor cur = getContentResolver().query(collection, projection, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-            if (cur != null) while (cur.moveToNext()) {
-                long id=cur.getLong(0); String name=cur.getString(1); long date=cur.getLong(2);
-                list.add(new Photo(ContentUris.withAppendedId(collection,id), name == null ? "صورة" : name, date));
-            }
-        }
-        return list;
-    }
-
-    private void scheduleSearch(String query) {
-        final String requested = query == null ? "" : query;
-        final int version = searchVersion.incrementAndGet();
-        if (pendingSearch != null) mainHandler.removeCallbacks(pendingSearch);
-        pendingSearch = () -> searchWorker.execute(() -> {
-            ArrayList<Db.Hit> hits = requested.trim().isEmpty() ? db.recent() : db.search(normalize(requested));
-            if (version != searchVersion.get()) return;
-            runOnUiThread(() -> { if (version == searchVersion.get()) renderMatches(requested, hits); });
-        });
-        mainHandler.postDelayed(pendingSearch, 250);
-    }
-
-    private void renderMatches(String query, ArrayList<Db.Hit> hits) {
-        if (results == null || isFinishing()) return;
-        results.removeAllViews();
-        if (query.trim().isEmpty()) { TextView hint=new TextView(this); hint.setText("اكتب رقم القطعة أو أي كلمة مطبوعة للبحث، أو تصفح الصور المفهرسة أدناه."); hint.setTextColor(0xFF526477); hint.setPadding(0,dp(16),0,dp(8)); results.addView(hint); }
-        if (hits.isEmpty()) { TextView empty=new TextView(this); empty.setText("لا توجد نتائج بعد. تأكد من اكتمال فحص الصور."); empty.setTextColor(0xFF526477); empty.setPadding(0,dp(16),0,0); results.addView(empty); return; }
-        TextView count=new TextView(this); count.setText((query.trim().isEmpty() ? "الصور المفهرسة: " : "النتائج: ") + hits.size()); count.setTextColor(0xFF102B46); count.setTypeface(null,1); count.setPadding(0,dp(10),0,dp(8)); results.addView(count);
-        int shown = Math.min(hits.size(), 60);
-        for (int index=0; index<shown; index++) {
-            Db.Hit hit = hits.get(index);
-            LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.HORIZONTAL); card.setPadding(dp(10),dp(10),dp(10),dp(10)); card.setBackgroundColor(0xFFFFFFFF); LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(112)); cp.bottomMargin=dp(8); results.addView(card,cp);
-            ImageView image=new ImageView(this); image.setScaleType(ImageView.ScaleType.CENTER_CROP); card.addView(image,new LinearLayout.LayoutParams(dp(92),-1));
-            image.setTag(hit.uri);
-            imageWorker.execute(() -> {
-                Bitmap thumb = null;
-                try {
-                    Uri photoUri = Uri.parse(hit.uri);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                        thumb = getContentResolver().loadThumbnail(photoUri, new Size(320, 320), null);
-                    if (thumb == null) {
-                        try (InputStream thumbIn = getContentResolver().openInputStream(photoUri)) {
-                            if (thumbIn != null) {
-                                BitmapFactory.Options o = new BitmapFactory.Options();
-                                o.inSampleSize = 8; o.inPreferredConfig = Bitmap.Config.RGB_565;
-                                thumb = BitmapFactory.decodeStream(thumbIn, null, o);
-                            }
-                        }
-                    }
-                } catch (Exception ignored) { }
-                final Bitmap result = thumb;
-                if (result != null) runOnUiThread(() -> {
-                    if (image.getTag() != null && hit.uri.equals(image.getTag())) image.setImageBitmap(result);
-                    else result.recycle();
-                });
-            });
-            LinearLayout details=new LinearLayout(this); details.setOrientation(LinearLayout.VERTICAL); details.setPadding(dp(12),0,0,0); card.addView(details,new LinearLayout.LayoutParams(0,-1,1));
-            TextView name=new TextView(this); name.setText(hit.name); name.setTextColor(0xFF102B46); name.setTypeface(null,1); name.setTextSize(14); details.addView(name);
-            TextView snippet=new TextView(this); snippet.setText(hit.text.length()>110?hit.text.substring(0,110)+"…":hit.text); snippet.setTextColor(0xFF526477); snippet.setTextSize(11); details.addView(snippet);
-            card.setOnClickListener(v -> { Intent i=new Intent(Intent.ACTION_VIEW); i.setDataAndType(Uri.parse(hit.uri),"image/*"); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); try { startActivity(i); } catch(Exception e){ Toast.makeText(this,"تعذر فتح الصورة",Toast.LENGTH_SHORT).show(); } });
-        }
-        if (hits.size() > shown) {
-            TextView more = new TextView(this);
-            more.setText("يتم عرض أول " + shown + " نتيجة لتسريع التطبيق. أضف كلمة أو رقماً لتضييق البحث.");
-            more.setTextColor(0xFF526477); more.setPadding(0,dp(8),0,dp(12)); results.addView(more);
-        }
-    }
-    private static String normalize(String s) { if (s == null) return ""; String v = s.toLowerCase(Locale.ROOT).replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ٱ','ا').replace('ى','ي').replace('ة','ه').replace("ـ","").replaceAll("[\\u064B-\\u065F\\u0670]",""); StringBuilder out = new StringBuilder(); for (int i=0;i<v.length();i++) { char ch=v.charAt(i); if (ch>='٠' && ch<='٩') ch=(char)('0'+(ch-'٠')); else if (ch>='۰' && ch<='۹') ch=(char)('0'+(ch-'۰')); out.append(ch); } return out.toString().replaceAll("\\s+"," ").trim(); }
-    private int dp(int x){ return (int)(x*getResources().getDisplayMetrics().density+0.5f); }
-    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdownNow(); searchWorker.shutdownNow(); imageWorker.shutdownNow(); mainHandler.removeCallbacksAndMessages(null); }
-
-    static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
-    static class Db extends SQLiteOpenHelper {
-        Db(Activity a){super(a,"alaseel_go.db",null,3);} public void onCreate(SQLiteDatabase d){createTable(d);} private void createTable(SQLiteDatabase d){d.execSQL("CREATE TABLE IF NOT EXISTS images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){createTable(d);d.execSQL("UPDATE images SET body=''");}
-        synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}} synchronized boolean hasReadableText(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=? AND body IS NOT NULL AND LENGTH(TRIM(body))>0",new String[]{uri})){return c.moveToFirst();}}
-        synchronized void put(String uri,String name,String body,long date){ContentValues v=new ContentValues();v.put("uri",uri);v.put("name",name);v.put("body",body);v.put("date",date);getWritableDatabase().insertWithOnConflict("images",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
-        synchronized ArrayList<Hit> recent(){ArrayList<Hit> a=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images ORDER BY date DESC LIMIT 150",null)){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
-        synchronized ArrayList<Hit> search(String q){ArrayList<Hit> a=new ArrayList<>();if(q==null||q.isEmpty())return a;String[] words=q.split(" ");StringBuilder where=new StringBuilder();ArrayList<String> args=new ArrayList<>();for(String w:words){if(w.isEmpty())continue;if(where.length()>0)where.append(" OR ");where.append("(body LIKE ? OR name LIKE ?)");args.add("%"+w+"%");args.add("%"+w+"%");}if(where.length()==0)return a;try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images WHERE "+where+" ORDER BY date DESC LIMIT 300",args.toArray(new String[0]))){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
-        static class Hit{String uri,name,text;Hit(String u,String n,String t){uri=u;name=n;text=t==null?"":t;}}
-    }
-}
+        Uri collection = B
