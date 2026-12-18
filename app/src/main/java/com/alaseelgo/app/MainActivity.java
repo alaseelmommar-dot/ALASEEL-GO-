@@ -1,0 +1,192 @@
+package com.alaseelgo.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.googlecode.tesseract.android.TessBaseAPI;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+    private static final int REQ_MEDIA = 41;
+    private LinearLayout root, results;
+    private EditText searchBox;
+    private TextView status;
+    private ProgressBar progress;
+    private Db db;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private volatile boolean scanning = false;
+    private TessBaseAPI tess;
+    private File tessDir;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        db = new Db(this);
+        buildUi();
+        if (hasMediaPermission()) startInitialScan(); else requestMediaPermission();
+    }
+
+    private void buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(20), dp(18), dp(20)); root.setBackgroundColor(0xFFF5F7FA);
+        scroll.addView(root); setContentView(scroll);
+
+        TextView brand = new TextView(this); brand.setText("ALASEEL GO"); brand.setTextSize(28); brand.setTextColor(0xFF102B46); brand.setGravity(Gravity.CENTER); brand.setTypeface(null, 1); root.addView(brand);
+        TextView sub = new TextView(this); sub.setText("البحث الذكي داخل صور المنتجات"); sub.setTextSize(15); sub.setTextColor(0xFF526477); sub.setGravity(Gravity.CENTER); sub.setPadding(0, dp(4), 0, dp(18)); root.addView(sub);
+
+        searchBox = new EditText(this); searchBox.setSingleLine(true); searchBox.setTextSize(17); searchBox.setHint("اكتب أي كلمة أو رقم داخل الصورة…"); searchBox.setPadding(dp(14), dp(12), dp(14), dp(12)); searchBox.setBackgroundColor(0xFFFFFFFF); root.addView(searchBox, new LinearLayout.LayoutParams(-1, dp(56)));
+        searchBox.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){ showMatches(s.toString()); } public void afterTextChanged(Editable e){} });
+
+        Button scan = new Button(this); scan.setText("فحص الصور الجديدة / إعادة الفحص"); scan.setOnClickListener(v -> { if (hasMediaPermission()) scanGallery(false); else requestMediaPermission(); }); root.addView(scan);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(5)));
+        status = new TextView(this); status.setText("جاهز للبحث"); status.setTextColor(0xFF526477); status.setTextSize(13); status.setPadding(0, dp(8), 0, dp(12)); root.addView(status);
+        results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
+        showMatches("");
+    }
+
+    private boolean hasMediaPermission() {
+        String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+    private void requestMediaPermission() {
+        String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        requestPermissions(new String[]{p}, REQ_MEDIA);
+    }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MEDIA && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startInitialScan();
+        else status.setText("يجب السماح بالوصول إلى الصور حتى يتمكن التطبيق من فهرستها.");
+    }
+    private void startInitialScan() { scanGallery(true); }
+
+    private void scanGallery(boolean onlyNew) {
+        if (scanning) return;
+        scanning = true; progress.setVisibility(View.VISIBLE); status.setText("يتم تجهيز محرك قراءة النصوص…");
+        worker.execute(() -> {
+            try {
+                ensureTess();
+                ArrayList<Photo> photos = loadPhotos();
+                int done = 0, added = 0;
+                for (Photo p : photos) {
+                    if (onlyNew && db.has(p.uri.toString())) { done++; continue; }
+                    try (InputStream in = getContentResolver().openInputStream(p.uri)) {
+                        if (in != null) {
+                            BitmapFactory.Options opts = new BitmapFactory.Options(); opts.inSampleSize = 2;
+                            Bitmap bmp = BitmapFactory.decodeStream(in, null, opts);
+                            if (bmp != null) {
+                                tess.setImage(bmp); String text = tess.getUTF8Text(); tess.clear();
+                                db.put(p.uri.toString(), p.name, normalize(text == null ? "" : text), p.date);
+                                bmp.recycle(); added++;
+                            }
+                        }
+                    } catch (Exception ignored) { }
+                    done++;
+                    if (done % 20 == 0) { final int d=done, total=photos.size(); runOnUiThread(() -> status.setText("تم فحص " + d + " من " + total + " صورة…")); }
+                }
+                final int count=photos.size(), newCount=added;
+                runOnUiThread(() -> { status.setText("اكتمل الفحص: " + count + " صورة، تمت إضافة قراءة " + newCount + " صورة."); progress.setVisibility(View.GONE); showMatches(searchBox.getText().toString()); });
+            } catch (Exception e) {
+                runOnUiThread(() -> { status.setText("تعذر تجهيز محرك القراءة. تحقق من اتصال الإنترنت أول مرة ثم أعد المحاولة."); progress.setVisibility(View.GONE); });
+            } finally { scanning = false; }
+        });
+    }
+
+    private void ensureTess() throws Exception {
+        if (tess != null) return;
+        tessDir = new File(getFilesDir(), "tesseract"); File data = new File(tessDir, "tessdata"); if (!data.exists()) data.mkdirs();
+        downloadIfMissing("eng", new File(data, "eng.traineddata"));
+        downloadIfMissing("ara", new File(data, "ara.traineddata"));
+        tess = new TessBaseAPI();
+        if (!tess.init(tessDir.getAbsolutePath(), "ara+eng")) throw new Exception("Tesseract init failed");
+        tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+    }
+    private void downloadIfMissing(String lang, File target) throws Exception {
+        if (target.exists() && target.length() > 100000) return;
+        URL url = new URL("https://github.com/tesseract-ocr/tessdata_fast/raw/main/" + lang + ".traineddata");
+        HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(60000); c.connect();
+        if (c.getResponseCode() != 200) throw new Exception("Could not download OCR model");
+        File tmp = new File(target.getAbsolutePath()+".tmp");
+        try (InputStream in=c.getInputStream(); FileOutputStream out=new FileOutputStream(tmp)) { byte[] b=new byte[8192]; int n; while((n=in.read(b))!=-1) out.write(b,0,n); }
+        if (!tmp.renameTo(target)) { tmp.delete(); throw new Exception("Could not save OCR model"); }
+        c.disconnect();
+    }
+
+    private ArrayList<Photo> loadPhotos() {
+        ArrayList<Photo> list = new ArrayList<>();
+        Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        String[] projection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_ADDED};
+        try (Cursor cur = getContentResolver().query(collection, projection, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            if (cur != null) while (cur.moveToNext()) {
+                long id=cur.getLong(0); String name=cur.getString(1); long date=cur.getLong(2);
+                list.add(new Photo(ContentUris.withAppendedId(collection,id), name == null ? "صورة" : name, date));
+            }
+        }
+        return list;
+    }
+
+    private void showMatches(String query) {
+        if (results == null) return;
+        results.removeAllViews();
+        ArrayList<Db.Hit> hits = db.search(normalize(query));
+        if (query.trim().isEmpty()) { TextView hint=new TextView(this); hint.setText("اكتب رقم القطعة أو أي كلمة مطبوعة داخل الصورة للعثور عليها."); hint.setTextColor(0xFF526477); hint.setPadding(0,dp(16),0,0); results.addView(hint); return; }
+        if (hits.isEmpty()) { TextView empty=new TextView(this); empty.setText("لا توجد نتائج بعد. تأكد من اكتمال فحص الصور."); empty.setTextColor(0xFF526477); empty.setPadding(0,dp(16),0,0); results.addView(empty); return; }
+        TextView count=new TextView(this); count.setText("النتائج: " + hits.size()); count.setTextColor(0xFF102B46); count.setTypeface(null,1); count.setPadding(0,dp(10),0,dp(8)); results.addView(count);
+        for (Db.Hit hit : hits) {
+            LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.HORIZONTAL); card.setPadding(dp(10),dp(10),dp(10),dp(10)); card.setBackgroundColor(0xFFFFFFFF); LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(112)); cp.bottomMargin=dp(8); results.addView(card,cp);
+            ImageView image=new ImageView(this); image.setScaleType(ImageView.ScaleType.CENTER_CROP); card.addView(image,new LinearLayout.LayoutParams(dp(92),-1));
+            try { image.setImageURI(Uri.parse(hit.uri)); } catch(Exception ignored){}
+            LinearLayout details=new LinearLayout(this); details.setOrientation(LinearLayout.VERTICAL); details.setPadding(dp(12),0,0,0); card.addView(details,new LinearLayout.LayoutParams(0,-1,1));
+            TextView name=new TextView(this); name.setText(hit.name); name.setTextColor(0xFF102B46); name.setTypeface(null,1); name.setTextSize(14); details.addView(name);
+            TextView snippet=new TextView(this); snippet.setText(hit.text.length()>110?hit.text.substring(0,110)+"…":hit.text); snippet.setTextColor(0xFF526477); snippet.setTextSize(11); details.addView(snippet);
+            card.setOnClickListener(v -> { Intent i=new Intent(Intent.ACTION_VIEW); i.setDataAndType(Uri.parse(hit.uri),"image/*"); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); try { startActivity(i); } catch(Exception e){ Toast.makeText(this,"تعذر فتح الصورة",Toast.LENGTH_SHORT).show(); } });
+        }
+    }
+    private static String normalize(String s) { return s.toLowerCase(Locale.ROOT).replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ى','ي').replace('ة','ه').replace("ـ","").replaceAll("[\\u064B-\\u065F]","").replaceAll("\\s+"," ").trim(); }
+    private int dp(int x){ return (int)(x*getResources().getDisplayMetrics().density+0.5f); }
+    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdown(); if(tess!=null){ tess.end(); tess=null; } }
+
+    static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
+    static class Db extends SQLiteOpenHelper {
+        Db(Activity a){super(a,"alaseel_go.db",null,1);} public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){}
+        synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}}
+        synchronized void put(String uri,String name,String body,long date){ContentValues v=new ContentValues();v.put("uri",uri);v.put("name",name);v.put("body",body);v.put("date",date);getWritableDatabase().insertWithOnConflict("images",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
+        synchronized ArrayList<Hit> search(String q){ArrayList<Hit> a=new ArrayList<>();if(q==null||q.isEmpty())return a;String[] words=q.split(" ");StringBuilder where=new StringBuilder();ArrayList<String> args=new ArrayList<>();for(String w:words){if(w.isEmpty())continue;if(where.length()>0)where.append(" AND ");where.append("body LIKE ? OR name LIKE ?");args.add("%"+w+"%");args.add("%"+w+"%");}if(where.length()==0)return a;try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images WHERE "+where+" ORDER BY date DESC LIMIT 300",args.toArray(new String[0]))){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
+        static class Hit{String uri,name,text;Hit(String u,String n,String t){uri=u;name=n;text=t==null?"":t;}}
+    }
+}
