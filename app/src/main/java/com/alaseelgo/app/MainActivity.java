@@ -11,6 +11,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Process;
@@ -214,7 +215,21 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
             catch (OutOfMemoryError oom) { System.gc(); }
         }
-        // Fallback for older Android versions and providers without thumbnails.
+        // Second fallback: ImageDecoder supports HEIC/HEIF and modern formats.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                ImageDecoder.Source source = ImageDecoder.createSource(getContentResolver(), uri);
+                return ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                    float scale = Math.min(1f, 1600f / Math.max(w, h));
+                    decoder.setTargetSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
+                });
+            } catch (Exception ignored) { }
+            catch (OutOfMemoryError oom) { System.gc(); }
+        }
+        // Final fallback for older Android versions and providers without thumbnails.
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) return null;
             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -279,7 +294,7 @@ public class MainActivity extends Activity {
         if (imageLabeler == null) return "";
         StringBuilder tags = new StringBuilder();
         try {
-            java.util.List<ImageLabel> labels = Tasks.await(imageLabeler.process(InputImage.fromBitmap(bmp, 0)), 25, TimeUnit.SECONDS);
+            java.util.List<ImageLabel> labels = Tasks.await(imageLabeler.process(InputImage.fromBitmap(bmp, 0)), 5, TimeUnit.SECONDS);
             for (ImageLabel label : labels) {
                 if (label.getConfidence() < 0.48f) continue;
                 String name = label.getText().toLowerCase(Locale.ROOT);
@@ -300,9 +315,12 @@ public class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(60000); c.connect();
         if (c.getResponseCode() != 200) throw new Exception("Could not download OCR model");
         File tmp = new File(target.getAbsolutePath()+".tmp");
-        try (InputStream in=c.getInputStream(); FileOutputStream out=new FileOutputStream(tmp)) { byte[] b=new byte[8192]; int n; while((n=in.read(b))!=-1) out.write(b,0,n); }
-        if (!tmp.renameTo(target)) { tmp.delete(); throw new Exception("Could not save OCR model"); }
-        c.disconnect();
+        try (InputStream in=c.getInputStream(); FileOutputStream out=new FileOutputStream(tmp)) {
+            byte[] b=new byte[8192]; int n;
+            while((n=in.read(b))!=-1) out.write(b,0,n);
+            out.getFD().sync();
+        } finally { c.disconnect(); }
+        if (tmp.length() < 100000 || !tmp.renameTo(target)) { tmp.delete(); throw new Exception("Could not save OCR model"); }
     }
 
     private ArrayList<Photo> loadPhotos() {
@@ -346,11 +364,18 @@ public class MainActivity extends Activity {
             image.setTag(hit.uri);
             imageWorker.execute(() -> {
                 Bitmap thumb = null;
-                try (InputStream thumbIn = getContentResolver().openInputStream(Uri.parse(hit.uri))) {
-                    if (thumbIn != null) {
-                        BitmapFactory.Options o = new BitmapFactory.Options();
-                        o.inSampleSize = 8; o.inPreferredConfig = Bitmap.Config.RGB_565;
-                        thumb = BitmapFactory.decodeStream(thumbIn, null, o);
+                try {
+                    Uri photoUri = Uri.parse(hit.uri);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        thumb = getContentResolver().loadThumbnail(photoUri, new Size(320, 320), null);
+                    if (thumb == null) {
+                        try (InputStream thumbIn = getContentResolver().openInputStream(photoUri)) {
+                            if (thumbIn != null) {
+                                BitmapFactory.Options o = new BitmapFactory.Options();
+                                o.inSampleSize = 8; o.inPreferredConfig = Bitmap.Config.RGB_565;
+                                thumb = BitmapFactory.decodeStream(thumbIn, null, o);
+                            }
+                        }
                     }
                 } catch (Exception ignored) { }
                 final Bitmap result = thumb;
@@ -376,7 +401,7 @@ public class MainActivity extends Activity {
 
     static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
     static class Db extends SQLiteOpenHelper {
-        Db(Activity a){super(a,"alaseel_go.db",null,2);} public void onCreate(SQLiteDatabase d){createTable(d);} private void createTable(SQLiteDatabase d){d.execSQL("CREATE TABLE IF NOT EXISTS images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){d.execSQL("DROP TABLE IF EXISTS images");createTable(d);}
+        Db(Activity a){super(a,"alaseel_go.db",null,3);} public void onCreate(SQLiteDatabase d){createTable(d);} private void createTable(SQLiteDatabase d){d.execSQL("CREATE TABLE IF NOT EXISTS images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){createTable(d);}
         synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}} synchronized boolean hasReadableText(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=? AND body IS NOT NULL AND LENGTH(TRIM(body))>0",new String[]{uri})){return c.moveToFirst();}}
         synchronized void put(String uri,String name,String body,long date){ContentValues v=new ContentValues();v.put("uri",uri);v.put("name",name);v.put("body",body);v.put("date",date);getWritableDatabase().insertWithOnConflict("images",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
         synchronized ArrayList<Hit> recent(){ArrayList<Hit> a=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images ORDER BY date DESC LIMIT 150",null)){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
