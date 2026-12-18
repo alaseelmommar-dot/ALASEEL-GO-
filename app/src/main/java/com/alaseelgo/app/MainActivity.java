@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -52,6 +53,8 @@ public class MainActivity extends Activity {
     private EditText searchBox;
     private TextView status;
     private ProgressBar progress;
+    private Button fullAccessButton;
+    private boolean waitingForFullAccess = false;
     private Db db;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
@@ -82,7 +85,9 @@ public class MainActivity extends Activity {
         searchBox = new EditText(this); searchBox.setSingleLine(true); searchBox.setTextSize(17); searchBox.setHint("اكتب أي كلمة أو رقم داخل الصورة…"); searchBox.setPadding(dp(14), dp(12), dp(14), dp(12)); searchBox.setBackgroundColor(0xFFFFFFFF); root.addView(searchBox, new LinearLayout.LayoutParams(-1, dp(56)));
         searchBox.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){ scheduleSearch(s.toString()); } public void afterTextChanged(Editable e){} });
 
-        Button scan = new Button(this); scan.setText("فحص الصور الجديدة / إعادة الفحص"); scan.setOnClickListener(v -> { if (hasMediaPermission()) scanGallery(false); else requestMediaPermission(); }); root.addView(scan);
+        Button scan = new Button(this); scan.setText("فحص جميع الصور / إعادة الفحص"); scan.setOnClickListener(v -> { if (hasMediaPermission()) scanGallery(false); else requestMediaPermission(); }); root.addView(scan);
+        fullAccessButton = new Button(this); fullAccessButton.setText("السماح بالوصول إلى جميع الصور"); fullAccessButton.setOnClickListener(v -> { waitingForFullAccess = true; try { Intent settings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())); startActivity(settings); } catch (Exception e) { waitingForFullAccess = false; Toast.makeText(this, "افتح إعدادات التطبيق ثم الأذونات واختر الصور والفيديوهات ثم السماح بكل الصور.", Toast.LENGTH_LONG).show(); } }); root.addView(fullAccessButton);
+        updateAccessButton();
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(5)));
         status = new TextView(this); status.setText("جاهز للبحث"); status.setTextColor(0xFF526477); status.setTextSize(13); status.setPadding(0, dp(8), 0, dp(12)); root.addView(status);
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); root.addView(results);
@@ -114,7 +119,21 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_MEDIA && hasMediaPermission()) startInitialScan();
         else status.setText("يجب السماح بالوصول إلى الصور حتى يتمكن التطبيق من فهرستها.");
     }
-    private void startInitialScan() { scanGallery(true); }
+    private void startInitialScan() { updateAccessButton(); scanGallery(true); }
+
+    private void updateAccessButton() {
+        if (fullAccessButton != null) fullAccessButton.setVisibility(Build.VERSION.SDK_INT >= 34 && hasMediaPermission() && !hasFullMediaPermission() ? View.VISIBLE : View.GONE);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateAccessButton();
+        if (waitingForFullAccess) {
+            waitingForFullAccess = false;
+            if (hasFullMediaPermission()) scanGallery(false);
+            else if (hasMediaPermission()) status.setText("ما زال الوصول لصور محددة فقط. اختر السماح بكل الصور من إعدادات الأذونات.");
+        }
+    }
 
     private void scanGallery(boolean onlyNew) {
         if (scanning) return;
@@ -124,9 +143,9 @@ public class MainActivity extends Activity {
             try {
                 ensureTess();
                 ArrayList<Photo> photos = loadPhotos();
-                int done = 0, added = 0;
+                int done = 0, readWithText = 0, noText = 0, failed = 0, skipped = 0;
                 for (Photo p : photos) {
-                    if (onlyNew && db.hasReadableText(p.uri.toString())) { done++; continue; }
+                    if (onlyNew && db.hasReadableText(p.uri.toString())) { done++; skipped++; continue; }
                     db.put(p.uri.toString(), p.name, "", p.date);
                     try (InputStream in = getContentResolver().openInputStream(p.uri)) {
                         if (in != null) {
@@ -141,27 +160,32 @@ public class MainActivity extends Activity {
                                 opts.inPreferredConfig = Bitmap.Config.RGB_565;
                                 Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
                                 if (bmp != null) {
-                                    String text = recognizeImage(bmp);
-                                    db.put(p.uri.toString(), p.name, normalize(text), p.date);
-                                    bmp.recycle(); added++;
+                                    String text = normalize(recognizeImage(bmp));
+                                    db.put(p.uri.toString(), p.name, text, p.date);
+                                    if (text.trim().isEmpty()) noText++; else readWithText++;
+                                    bmp.recycle();
                                 } else {
                                     db.put(p.uri.toString(), p.name, "", p.date);
+                                    failed++;
                                 }
-                            }
-                        }
+                            } else { failed++; }
+                        } else { failed++; }
                     } catch (OutOfMemoryError oom) {
                         db.put(p.uri.toString(), p.name, "", p.date);
+                        failed++;
                         System.gc();
                     } catch (Exception ignored) {
                         db.put(p.uri.toString(), p.name, "", p.date);
+                        failed++;
                     }
                     done++;
                     if (done % 5 == 0) { final int d=done, total=photos.size(); runOnUiThread(() -> status.setText("تم فحص " + d + " من " + total + " صورة…")); }
                 }
-                final int count=photos.size(), newCount=added;
+                final int count=photos.size(), textCount=readWithText, emptyCount=noText, failedCount=failed, skippedCount=skipped;
                 runOnUiThread(() -> {
-                    String note = hasFullMediaPermission() ? "" : " — تنبيه: الوصول حالياً لصور محددة فقط. افتح إعدادات التطبيق ثم الأذونات واختر السماح بكل الصور.";
-                    status.setText("اكتمل الفحص: " + count + " صورة، تمت قراءة " + newCount + " صورة." + note);
+                    updateAccessButton();
+                    String note = hasFullMediaPermission() ? "" : " — تنبيه: المعرض لم يُفحص كاملاً لأن الإذن يتيح صوراً محددة فقط. اضغط زر السماح بجميع الصور.";
+                    status.setText("انتهى الفحص للصور المتاحة: " + count + " | نص مقروء: " + textCount + " | بلا نص واضح: " + emptyCount + " | تعذر فتحها: " + failedCount + " | تم تجاوزها سابقاً: " + skippedCount + note);
                     progress.setVisibility(View.GONE);
                     scheduleSearch(searchBox.getText().toString());
                 });
@@ -229,7 +253,9 @@ public class MainActivity extends Activity {
 
     private ArrayList<Photo> loadPhotos() {
         ArrayList<Photo> list = new ArrayList<>();
-        Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        Uri collection = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         String[] projection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_ADDED};
         try (Cursor cur = getContentResolver().query(collection, projection, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
             if (cur != null) while (cur.moveToNext()) {
