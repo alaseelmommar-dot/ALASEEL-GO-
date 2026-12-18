@@ -13,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Process;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.text.Editable;
@@ -99,6 +100,7 @@ public class MainActivity extends Activity {
         if (scanning) return;
         scanning = true; progress.setVisibility(View.VISIBLE); status.setText("يتم تجهيز محرك قراءة النصوص…");
         worker.execute(() -> {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
             try {
                 ensureTess();
                 ArrayList<Photo> photos = loadPhotos();
@@ -107,23 +109,40 @@ public class MainActivity extends Activity {
                     if (onlyNew && db.has(p.uri.toString())) { done++; continue; }
                     try (InputStream in = getContentResolver().openInputStream(p.uri)) {
                         if (in != null) {
-                            BitmapFactory.Options opts = new BitmapFactory.Options(); opts.inSampleSize = 2;
-                            Bitmap bmp = BitmapFactory.decodeStream(in, null, opts);
+                            BitmapFactory.Options bounds = new BitmapFactory.Options();
+                            bounds.inJustDecodeBounds = true;
+                            BitmapFactory.decodeStream(in, null, bounds);
+                            int sample = 1;
+                            while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2;
+                            try (InputStream imageIn = getContentResolver().openInputStream(p.uri)) {
+                                BitmapFactory.Options opts = new BitmapFactory.Options();
+                                opts.inSampleSize = sample;
+                                opts.inPreferredConfig = Bitmap.Config.RGB_565;
+                                Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
                             if (bmp != null) {
                                 tess.setImage(bmp); String text = tess.getUTF8Text(); tess.clear();
                                 db.put(p.uri.toString(), p.name, normalize(text == null ? "" : text), p.date);
                                 bmp.recycle(); added++;
+                                }
                             }
                         }
+                    } catch (OutOfMemoryError oom) {
+                        System.gc();
                     } catch (Exception ignored) { }
                     done++;
-                    if (done % 20 == 0) { final int d=done, total=photos.size(); runOnUiThread(() -> status.setText("تم فحص " + d + " من " + total + " صورة…")); }
+                    if (done % 5 == 0) { final int d=done, total=photos.size(); runOnUiThread(() -> status.setText("تم فحص " + d + " من " + total + " صورة…")); }
                 }
                 final int count=photos.size(), newCount=added;
                 runOnUiThread(() -> { status.setText("اكتمل الفحص: " + count + " صورة، تمت إضافة قراءة " + newCount + " صورة."); progress.setVisibility(View.GONE); showMatches(searchBox.getText().toString()); });
             } catch (Exception e) {
                 runOnUiThread(() -> { status.setText("تعذر تجهيز محرك القراءة. تحقق من اتصال الإنترنت أول مرة ثم أعد المحاولة."); progress.setVisibility(View.GONE); });
-            } finally { scanning = false; }
+            } finally {
+                if (tess != null) {
+                    try { tess.recycle(); } catch (Exception ignored) { }
+                    tess = null;
+                }
+                scanning = false;
+            }
         });
     }
 
@@ -179,7 +198,7 @@ public class MainActivity extends Activity {
     }
     private static String normalize(String s) { return s.toLowerCase(Locale.ROOT).replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ى','ي').replace('ة','ه').replace("ـ","").replaceAll("[\\u064B-\\u065F]","").replaceAll("\\s+"," ").trim(); }
     private int dp(int x){ return (int)(x*getResources().getDisplayMetrics().density+0.5f); }
-    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdown(); if(tess!=null){ tess.recycle(); tess=null; } }
+    @Override protected void onDestroy(){ super.onDestroy(); worker.shutdown(); }
 
     static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
     static class Db extends SQLiteOpenHelper {
