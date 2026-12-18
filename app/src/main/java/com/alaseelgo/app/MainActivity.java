@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
                 ArrayList<Photo> photos = loadPhotos();
                 int done = 0, added = 0;
                 for (Photo p : photos) {
-                    if (onlyNew && db.has(p.uri.toString())) { done++; continue; }
+                    if (onlyNew && db.hasReadableText(p.uri.toString())) { done++; continue; }
                     try (InputStream in = getContentResolver().openInputStream(p.uri)) {
                         if (in != null) {
                             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -203,9 +203,9 @@ public class MainActivity extends Activity {
     static class Photo { Uri uri; String name; long date; Photo(Uri u,String n,long d){uri=u;name=n;date=d;} }
     static class Db extends SQLiteOpenHelper {
         Db(Activity a){super(a,"alaseel_go.db",null,1);} public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE images(uri TEXT PRIMARY KEY,name TEXT,body TEXT,date INTEGER)");} public void onUpgrade(SQLiteDatabase d,int o,int n){}
-        synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}}
+        synchronized boolean has(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=?",new String[]{uri})){return c.moveToFirst();}} synchronized boolean hasReadableText(String uri){try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM images WHERE uri=? AND body IS NOT NULL AND LENGTH(TRIM(body))>0",new String[]{uri})){return c.moveToFirst();}}
         synchronized void put(String uri,String name,String body,long date){ContentValues v=new ContentValues();v.put("uri",uri);v.put("name",name);v.put("body",body);v.put("date",date);getWritableDatabase().insertWithOnConflict("images",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
-        synchronized ArrayList<Hit> search(String q){ArrayList<Hit> a=new ArrayList<>();if(q==null||q.isEmpty())return a;String[] words=q.split(" ");StringBuilder where=new StringBuilder();ArrayList<String> args=new ArrayList<>();for(String w:words){if(w.isEmpty())continue;if(where.length()>0)where.append(" AND ");where.append("(body LIKE ? OR name LIKE ?)");args.add("%"+w+"%");args.add("%"+w+"%");}if(where.length()==0)return a;try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images WHERE "+where+" ORDER BY date DESC LIMIT 300",args.toArray(new String[0]))){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
+        synchronized ArrayList<Hit> search(String q){ArrayList<Hit> a=new ArrayList<>();if(q==null||q.isEmpty())return a;String[] words=q.split(" ");StringBuilder where=new StringBuilder();ArrayList<String> args=new ArrayList<>();for(String w:words){if(w.isEmpty())continue;if(where.length()>0)where.append(" OR ");where.append("(body LIKE ? OR name LIKE ?)");args.add("%"+w+"%");args.add("%"+w+"%");}if(where.length()==0)return a;try(Cursor c=getReadableDatabase().rawQuery("SELECT uri,name,body FROM images WHERE "+where+" ORDER BY date DESC LIMIT 300",args.toArray(new String[0]))){while(c.moveToNext())a.add(new Hit(c.getString(0),c.getString(1),c.getString(2)));}return a;}
         static class Hit{String uri,name,text;Hit(String u,String n,String t){uri=u;name=n;text=t==null?"":t;}}
     }
 }
