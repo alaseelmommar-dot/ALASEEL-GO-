@@ -82,16 +82,28 @@ public class MainActivity extends Activity {
     }
 
     private boolean hasMediaPermission() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED;
+        }
         String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
         return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
     }
+    private boolean hasFullMediaPermission() {
+        if (Build.VERSION.SDK_INT >= 34) return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED;
+        return hasMediaPermission();
+    }
     private void requestMediaPermission() {
-        String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
-        requestPermissions(new String[]{p}, REQ_MEDIA);
+        if (Build.VERSION.SDK_INT >= 34) {
+            requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED}, REQ_MEDIA);
+        } else {
+            String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+            requestPermissions(new String[]{p}, REQ_MEDIA);
+        }
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_MEDIA && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startInitialScan();
+        if (requestCode == REQ_MEDIA && hasMediaPermission()) startInitialScan();
         else status.setText("يجب السماح بالوصول إلى الصور حتى يتمكن التطبيق من فهرستها.");
     }
     private void startInitialScan() { scanGallery(true); }
@@ -133,7 +145,12 @@ public class MainActivity extends Activity {
                     if (done % 5 == 0) { final int d=done, total=photos.size(); runOnUiThread(() -> status.setText("تم فحص " + d + " من " + total + " صورة…")); }
                 }
                 final int count=photos.size(), newCount=added;
-                runOnUiThread(() -> { status.setText("اكتمل الفحص: " + count + " صورة، تمت إضافة قراءة " + newCount + " صورة."); progress.setVisibility(View.GONE); showMatches(searchBox.getText().toString()); });
+                runOnUiThread(() -> {
+                    String note = hasFullMediaPermission() ? "" : " — تنبيه: الوصول حالياً لصور محددة فقط. افتح إعدادات التطبيق ثم الأذونات واختر السماح بكل الصور.";
+                    status.setText("اكتمل الفحص: " + count + " صورة، تمت قراءة " + newCount + " صورة." + note);
+                    progress.setVisibility(View.GONE);
+                    showMatches(searchBox.getText().toString());
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> { status.setText("تعذر تجهيز محرك القراءة. تحقق من اتصال الإنترنت أول مرة ثم أعد المحاولة."); progress.setVisibility(View.GONE); });
             } finally {
