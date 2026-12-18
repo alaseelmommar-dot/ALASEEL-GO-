@@ -155,20 +155,22 @@ public class MainActivity extends Activity {
                             int sample = 1;
                             while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2;
                             try (InputStream imageIn = getContentResolver().openInputStream(p.uri)) {
-                                BitmapFactory.Options opts = new BitmapFactory.Options();
-                                opts.inSampleSize = sample;
-                                opts.inPreferredConfig = Bitmap.Config.RGB_565;
-                                Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
-                                if (bmp != null) {
-                                    String text = normalize(recognizeImage(bmp));
-                                    db.put(p.uri.toString(), p.name, text, p.date);
-                                    if (text.trim().isEmpty()) noText++; else readWithText++;
-                                    bmp.recycle();
-                                } else {
-                                    db.put(p.uri.toString(), p.name, "", p.date);
-                                    failed++;
-                                }
-                            } else { failed++; }
+                                if (imageIn != null) {
+                                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                                    opts.inSampleSize = sample;
+                                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
+                                    Bitmap bmp = BitmapFactory.decodeStream(imageIn, null, opts);
+                                    if (bmp != null) {
+                                        String text = normalize(recognizeImage(bmp));
+                                        db.put(p.uri.toString(), p.name, text, p.date);
+                                        if (text.trim().isEmpty()) noText++; else readWithText++;
+                                        bmp.recycle();
+                                    } else {
+                                        db.put(p.uri.toString(), p.name, "", p.date);
+                                        failed++;
+                                    }
+                                } else { failed++; }
+                            }
                         } else { failed++; }
                     } catch (OutOfMemoryError oom) {
                         db.put(p.uri.toString(), p.name, "", p.date);
