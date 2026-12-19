@@ -7,7 +7,7 @@
 <title>ALASEEL GO</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f8;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{background:#101b35;color:#fff;text-align:center;padding:25px 16px 22px}.logo{width:62px;height:62px;border:2px solid #d7b66b;border-radius:18px;margin:0 auto 9px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#e5c47c}h1{margin:0;font-size:23px}header small{display:block;color:#e5c47c;margin-top:6px}
+header{background:#101b35;color:#fff;text-align:center;padding:24px 16px 22px}.company-name{display:block;color:#f4e3bd;font-size:clamp(23px,5.8vw,31px);font-weight:850;line-height:1.5;margin:0 auto 12px;max-width:700px}.logo{width:62px;height:62px;border:2px solid #d7b66b;border-radius:18px;margin:0 auto 9px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#e5c47c}h1{margin:0;font-size:23px}header small{display:block;color:#e5c47c;margin-top:6px}
 main{max-width:760px;margin:16px auto;padding:0 13px 35px}.panel{background:#fff;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 5px 20px #15213a0c}h2{font-size:17px;margin:0 0 12px}.muted{color:#687386;font-size:13px;line-height:1.7}
 input,button{font:inherit}input{width:100%;padding:13px;border:1px solid #d8deea;border-radius:11px;background:white;font-size:16px}button{border:0;border-radius:11px;padding:10px 14px;background:#14274a;color:white;font-weight:700}
 .categories{display:flex;gap:7px;overflow:auto;padding:2px 0 8px}.categories button{white-space:nowrap;width:auto;margin:0;background:#e8edf5;color:#263754}.categories button.active{background:#14274a;color:white}
@@ -17,7 +17,7 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 </style>
 </head>
 <body>
-<header><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>الإخوة ومرقة للأدوات الصحية</small><div style="color:#d3d9e5;font-size:13px;margin-top:8px">كتالوج المنتجات والبحث السريع</div></header>
+<header><div class="company-name">شركة الإخوة ومرقة للأدوات الصحية</div><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>كتالوج المنتجات والبحث السريع</small></header>
 <main>
 <section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
 <section class="panel"><h2>التصنيفات</h2><div id="categories" class="categories"></div></section>
