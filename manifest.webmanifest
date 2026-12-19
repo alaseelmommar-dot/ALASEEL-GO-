@@ -1,6 +1,6 @@
 {
-  "name": "شركة الإخوة ومرقة للأدوات الصحية",
-  "short_name": "شركة الإخوة ومرقة للأدوات الصحية",
+  "name": "شركة الإخوة و مرقة للادوات الصحيه",
+  "short_name": "شركة الإخوة و مرقة للادوات الصحيه",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -8,7 +8,7 @@
   "display": "standalone",
   "background_color": "#f2f4f8",
   "theme_color": "#101b35",
-  "description": "شركة الإخوة ومرقة للأدوات الصحية - ALASEEL GO",
+  "description": "شركة الإخوة و مرقة للادوات الصحيه - ALASEEL GO",
   "icons": [
     {
       "src": "./icon.svg",
