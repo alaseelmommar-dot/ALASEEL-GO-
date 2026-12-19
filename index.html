@@ -2,51 +2,44 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101b35"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ALASEEL GO">
+<meta name="theme-color" content="#101b35"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ALASEEL GO">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.svg">
 <title>ALASEEL GO</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f8;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{background:#101b35;color:#fff;text-align:center;padding:26px 16px 22px}
-.logo{width:66px;height:66px;border:2px solid #d7b66b;border-radius:19px;margin:auto auto 9px;display:grid;place-items:center;font-size:27px;font-weight:800;color:#e5c47c;letter-spacing:-3px}
-h1{margin:0;font-size:23px;letter-spacing:1px}header small{display:block;color:#e5c47c;margin-top:6px;font-size:11px}
-main{max-width:680px;margin:18px auto;padding:0 14px 35px}.panel{background:#fff;border-radius:17px;padding:17px;margin:13px 0;box-shadow:0 5px 20px #15213a0c}
-h2{font-size:17px;margin:0 0 12px}.muted{color:#687386;font-size:13px;line-height:1.7}
-input,button{font:inherit}input[type=file]{width:100%;padding:12px;border:1px dashed #9ba8ba;border-radius:12px;background:#fafbfe}
-input[type=search]{width:100%;padding:14px;border:1px solid #d8deea;border-radius:12px;background:#fff;direction:auto;font-size:16px}
-button{border:0;border-radius:12px;padding:13px 17px;background:#14274a;color:#fff;font-weight:700;width:100%;margin-top:10px}
-button.secondary{background:#e9edf4;color:#253653}button:disabled{opacity:.55}progress{width:100%;height:10px;margin-top:10px;accent-color:#b8944d}
-#status{font-size:13px;margin-top:9px;color:#40516a}.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.item{border:1px solid #e3e7ef;border-radius:12px;overflow:hidden;background:#fff}.item img{width:100%;height:150px;object-fit:cover;background:#eef1f5}.item p{font-size:12px;margin:7px;overflow-wrap:anywhere}.empty{padding:18px;text-align:center;color:#788397;font-size:13px}
-footer{text-align:center;color:#8a93a3;font-size:11px;padding:14px}
+header{background:#101b35;color:#fff;text-align:center;padding:25px 16px 22px}.logo{width:62px;height:62px;border:2px solid #d7b66b;border-radius:18px;margin:0 auto 9px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#e5c47c}h1{margin:0;font-size:23px}header small{display:block;color:#e5c47c;margin-top:6px}
+main{max-width:760px;margin:16px auto;padding:0 13px 35px}.panel{background:#fff;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 5px 20px #15213a0c}h2{font-size:17px;margin:0 0 12px}.muted{color:#687386;font-size:13px;line-height:1.7}
+input,button{font:inherit}input{width:100%;padding:13px;border:1px solid #d8deea;border-radius:11px;background:white;font-size:16px}button{border:0;border-radius:11px;padding:10px 14px;background:#14274a;color:white;font-weight:700}
+.categories{display:flex;gap:7px;overflow:auto;padding:2px 0 8px}.categories button{white-space:nowrap;width:auto;margin:0;background:#e8edf5;color:#263754}.categories button.active{background:#14274a;color:white}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.item{border:1px solid #e3e7ef;border-radius:12px;overflow:hidden;background:white}.item img{width:100%;height:165px;object-fit:contain;background:#f7f8fa}.item p{font-size:13px;margin:8px;overflow-wrap:anywhere}.empty{text-align:center;padding:22px;color:#778397;font-size:13px}
+.status{font-size:13px;margin-top:8px;color:#40516a}.topline{display:flex;align-items:center;justify-content:space-between;gap:10px}.topline button{width:auto;margin:0}.notice{background:#fff8e8;border:1px solid #f0dfb8;border-radius:11px;padding:11px;color:#73551b;font-size:13px;line-height:1.7}
+footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 </style>
 </head>
 <body>
-<header><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>صنع فلسطيني</small><div class="muted" style="color:#d3d9e5;margin-top:8px">البحث الذكي داخل صور المنتجات</div></header>
+<header><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>الإخوة ومرقة للأدوات الصحية</small><div style="color:#d3d9e5;font-size:13px;margin-top:8px">كتالوج المنتجات والبحث السريع</div></header>
 <main>
-<section class="panel"><h2>١. أضف صوراً من المعرض</h2><p class="muted">اختر الصور دفعة واحدة. تُحفظ الصور ونتائج القراءة على هذا الجهاز فقط، ويمكنك إضافة دفعات جديدة لاحقاً.</p><input id="files" type="file" accept="image/*" multiple><button id="scan">فهرسة الصور المختارة</button><progress id="bar" value="0" max="100" hidden></progress><div id="status">جارٍ تحميل الفهرس المحفوظ…</div></section>
-<section class="panel"><h2>٢. ابحث داخل الصور</h2><input id="query" type="search" placeholder="اكتب رقم المنتج أو كلمة من الصورة"><div id="count" class="muted" style="margin-top:9px">0 صورة مفهرسة</div></section>
-<section class="panel"><h2>نتائج البحث</h2><div id="results" class="results"><div class="empty">لا توجد صور مفهرسة بعد.</div></div></section>
-<section class="panel"><h2>إدارة الفهرس</h2><p class="muted">الصور تبقى محفوظة في مساحة موقع ALASEEL GO على هذا الجهاز. إذا مسحت بيانات Safari أو بيانات الموقع فقد تحتاج إلى إعادة إضافتها.</p><button id="clear" class="secondary">حذف الصور والفهرس من هذا الجهاز</button></section>
-<section class="panel"><p class="muted">تنبيه مهم: على iPhone لا يمكن لصفحة ويب قراءة كامل المعرض تلقائياً. يجب اختيار الصور من نافذة الصور. بعد اختيارها وفهرستها، تبقى محفوظة هنا للبحث لاحقاً. قراءة النصوص تحتاج اتصال إنترنت لتحميل محرك OCR، أما الصور والفهرس فلا تُرفع إلى خادم.</p></section>
-<footer>ALASEEL GO · صنع فلسطيني</footer>
+<section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
+<section class="panel"><h2>التصنيفات</h2><div id="categories" class="categories"></div></section>
+<section class="panel"><div class="topline"><h2>المنتجات</h2><span id="count" class="muted">0 منتج</span></div><div id="results" class="grid"><div class="empty">جارٍ تحميل المنتجات…</div></div></section>
+<section class="panel"><h2>إضافة صور المنتجات</h2><div class="notice">إضافة الصور مخصصة للمدير والعمال المصرّح لهم فقط. يجري تجهيز تسجيل الدخول الآمن قبل فتح الرفع، حتى لا يستطيع أي زائر إضافة صور أو انتحال رقم عامل.</div></section>
+<footer>ALASEEL GO · يعمل على Android وiPhone</footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const picker=document.getElementById('files'),scan=document.getElementById('scan'),clearBtn=document.getElementById('clear'),query=document.getElementById('query'),results=document.getElementById('results'),status=document.getElementById('status'),bar=document.getElementById('bar'),count=document.getElementById('count');
-let records=[],db;
-const normalize=s=>(s||'').toLocaleLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('alaseel-go-index',1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
-function allRecords(){return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
-function saveRecord(r){return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.objectStore('photos').put(r);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
-function clearRecords(){return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.objectStore('photos').clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
-function fileId(f){return [f.name,f.size,f.lastModified].join('|')}
-function render(){const q=normalize(query.value);const hits=records.filter(r=>!q||normalize(r.text).includes(q)||normalize(r.name).includes(q));count.textContent=hits.length+' نتيجة من '+records.length+' صورة مفهرسة';results.innerHTML='';if(!hits.length){results.innerHTML='<div class="empty">لا توجد نتائج مطابقة.</div>';return}for(const r of hits){const card=document.createElement('div');card.className='item';const im=document.createElement('img');im.src=URL.createObjectURL(r.blob);im.alt=r.name;im.loading='lazy';const p=document.createElement('p');p.textContent=r.name+' · '+(r.text||'لم يُستخرج نص');card.append(im,p);results.append(card)}}
-async function loadIndex(){try{db=await openDB();records=await allRecords();render();status.textContent='الفهرس المحفوظ جاهز: '+records.length+' صورة.'}catch(e){status.textContent='تعذر فتح التخزين المحلي في هذا المتصفح.';console.error(e)}}
-scan.addEventListener('click',async()=>{const files=[...(picker.files||[])];if(!files.length){status.textContent='اختر صوراً من المعرض أولاً.';return}if(!window.Tesseract){status.textContent='تعذر تحميل محرك القراءة. تحقق من الإنترنت.';return}scan.disabled=true;bar.hidden=false;let worker,ok=0,failed=0,skipped=0;const existing=new Set(records.map(r=>r.id));const todo=files.filter(f=>!existing.has(fileId(f)));skipped=files.length-todo.length;if(!todo.length){status.textContent='كل الصور المختارة مفهرسة مسبقاً.';scan.disabled=false;return}bar.value=0;try{worker=await Tesseract.createWorker('ara+eng',1,{logger:m=>{if(m.status==='recognizing text')status.textContent='قراءة صورة… '+Math.round(m.progress*100)+'%'}});for(let i=0;i<todo.length;i++){const f=todo[i];try{const out=await worker.recognize(f);const rec={id:fileId(f),name:f.name,blob:f,text:out.data.text||'',added:Date.now()};await saveRecord(rec);records.push(rec);ok++}catch(e){failed++;console.warn('OCR failed',f.name,e)}bar.value=(i+1)/todo.length*100;status.textContent='تمت معالجة '+(i+1)+' من '+todo.length+' · نجح '+ok+' · تعذر '+failed}await worker.terminate();worker=null;render();status.textContent='انتهت الفهرسة: نجح '+ok+'، تعذر '+failed+'، كانت مفهرسة مسبقاً '+skipped+'. الإجمالي '+records.length+' صورة.'}catch(e){console.error(e);status.textContent='حدث خطأ. الصور التي حُفظت ستبقى في الفهرس ويمكنك متابعة الباقي لاحقاً.';if(worker)await worker.terminate()}finally{scan.disabled=false;picker.value=''}});
-query.addEventListener('input',render);
-clearBtn.addEventListener('click',async()=>{if(!db||!confirm('هل تريد حذف كل الصور والفهرس المحفوظين على هذا الجهاز؟'))return;await clearRecords();records=[];render();status.textContent='تم مسح الفهرس المحلي.'});
-loadIndex();
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('SW',e)));
+const SUPABASE_URL="https://qptqjgulolmximyexcpo.supabase.co";
+const SUPABASE_KEY="sb_publishable_NwR-14joy3jDeW3OMH0o-w_Ndfw29l-";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const cats=["الكل","مغاسل","بطاريات","مراحيض","مرايا","إكسسوارات","شورات","شطافات"];
+let products=[],active="الكل";
+const el=id=>document.getElementById(id);
+const norm=s=>(s||"").toLocaleLowerCase().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+function drawCats(){el("categories").innerHTML="";cats.forEach(c=>{const b=document.createElement("button");b.textContent=c;b.className=c===active?"active":"";b.onclick=()=>{active=c;drawCats();render()};el("categories").append(b)})}
+function imageFor(p){if(p.image_url)return p.image_url;if(p.image_path){return db.storage.from("catalog-products").getPublicUrl(p.image_path).data.publicUrl}return ""}
+function render(){const q=norm(el("search").value);const rows=products.filter(p=>(active==="الكل"||p.category===active)&&(!q||norm([p.product_name,p.category,p.id].join(" ")).includes(q)));el("count").textContent=rows.length+" منتج";el("results").innerHTML="";if(!rows.length){el("results").innerHTML='<div class="empty">لا توجد منتجات منشورة حالياً أو لا توجد نتائج مطابقة.</div>';return}rows.forEach(p=>{const card=document.createElement("article");card.className="item";const img=document.createElement("img");const src=imageFor(p);if(src)img.src=src;img.alt=p.product_name||p.category;img.loading="lazy";const name=document.createElement("p");name.textContent=p.product_name||p.category||"منتج";card.append(img,name);el("results").append(card)})}
+async function load(){el("status").textContent="جارٍ تحميل المنتجات…";const {data,error}=await db.from("products").select("id,category,image_url,image_path,product_name,created_at").eq("is_published",true).order("created_at",{ascending:false});if(error){el("status").textContent="تعذر الاتصال بالكتالوج. تحقق من الإنترنت ثم اضغط تحديث.";console.error(error);return}products=data||[];el("status").textContent="متصل بالكتالوج المشترك · آخر تحديث الآن";render()}
+el("search").addEventListener("input",render);el("refresh").onclick=load;drawCats();load();
+db.channel("catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
 </body></html>
