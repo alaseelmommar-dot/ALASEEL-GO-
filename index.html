@@ -22,7 +22,23 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
 <section class="panel"><h2>التصنيفات</h2><div id="categories" class="categories"></div></section>
 <section class="panel"><div class="topline"><h2>المنتجات</h2><span id="count" class="muted">0 منتج</span></div><div id="results" class="grid"><div class="empty">جارٍ تحميل المنتجات…</div></div></section>
-<section class="panel"><h2>إضافة صور المنتجات</h2><div class="notice">إضافة الصور مخصصة للمدير والعمال المصرّح لهم فقط. يجري تجهيز تسجيل الدخول الآمن قبل فتح الرفع، حتى لا يستطيع أي زائر إضافة صور أو انتحال رقم عامل.</div></section>
+<section class="panel" id="managerPanel">
+<h2>إدارة العمال وإضافة الصور</h2>
+<div id="managerLogin">
+<div class="notice">هذه المنطقة خاصة بالمدير فقط. سجّل الدخول ببريد المدير، وسيصلك رمز تحقق على البريد.</div>
+<input id="managerEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني للمدير" style="margin-top:10px">
+<button id="sendCode" style="margin-top:9px;width:100%">إرسال رمز الدخول</button>
+<div id="otpArea" hidden style="margin-top:10px"><input id="managerOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز التحقق"><button id="verifyCode" style="margin-top:9px;width:100%">تأكيد الدخول</button></div>
+<div id="loginStatus" class="status"></div>
+</div>
+<div id="managerTools" hidden>
+<div class="notice">أنت داخل حساب المدير. أضف رقم العامل المحلي المكوّن من 10 أرقام، أو عطّل وصول عامل.</div>
+<div style="display:flex;gap:8px;margin-top:10px"><input id="workerPhone" inputmode="numeric" placeholder="رقم العامل مثال 059xxxxxxx"><button id="addWorker">إضافة</button></div>
+<div id="workerStatus" class="status"></div>
+<div id="workersList" style="margin-top:10px"></div>
+<button id="managerLogout" style="margin-top:10px;background:#657187">تسجيل الخروج</button>
+</div>
+</section>
 <footer>ALASEEL GO · يعمل على Android وiPhone</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -39,6 +55,65 @@ function imageFor(p){if(p.image_url)return p.image_url;if(p.image_path){return d
 function render(){const q=norm(el("search").value);const rows=products.filter(p=>(active==="الكل"||p.category===active)&&(!q||norm([p.product_name,p.category,p.id].join(" ")).includes(q)));el("count").textContent=rows.length+" منتج";el("results").innerHTML="";if(!rows.length){el("results").innerHTML='<div class="empty">لا توجد منتجات منشورة حالياً أو لا توجد نتائج مطابقة.</div>';return}rows.forEach(p=>{const card=document.createElement("article");card.className="item";const img=document.createElement("img");const src=imageFor(p);if(src)img.src=src;img.alt=p.product_name||p.category;img.loading="lazy";const name=document.createElement("p");name.textContent=p.product_name||p.category||"منتج";card.append(img,name);el("results").append(card)})}
 async function load(){el("status").textContent="جارٍ تحميل المنتجات…";const {data,error}=await db.from("products").select("id,category,image_url,image_path,product_name,created_at").eq("is_published",true).order("created_at",{ascending:false});if(error){el("status").textContent="تعذر الاتصال بالكتالوج. تحقق من الإنترنت ثم اضغط تحديث.";console.error(error);return}products=data||[];el("status").textContent="متصل بالكتالوج المشترك · آخر تحديث الآن";render()}
 el("search").addEventListener("input",render);el("refresh").onclick=load;drawCats();load();
+
+const loginBox=el("managerLogin"), toolsBox=el("managerTools");
+async function showManager(){
+  const {data:{session}}=await db.auth.getSession();
+  if(session){loginBox.hidden=true;toolsBox.hidden=false;await loadWorkers();}
+  else {loginBox.hidden=false;toolsBox.hidden=true;}
+}
+async function managerCall(action,phone){
+  const {data,error}=await db.functions.invoke("worker-access",{body:{action,phone}});
+  if(error) throw error;
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
+async function loadWorkers(){
+  el("workerStatus").textContent="جارٍ تحميل العمال…";
+  try{
+    const data=await managerCall("list");
+    el("workersList").innerHTML="";
+    const workers=data.workers||[];
+    if(!workers.length){el("workersList").textContent="لا يوجد عمال مسجلون بعد.";return;}
+    workers.forEach(w=>{
+      const row=document.createElement("div");
+      row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #e8ebf1";
+      const label=document.createElement("span");
+      label.textContent=w.phone+" · "+(w.is_active?"مفعّل":"معطّل");
+      const btn=document.createElement("button");
+      btn.textContent=w.is_active?"تعطيل":"تفعيل";
+      btn.style.background=w.is_active?"#8b3540":"#236b50";
+      btn.onclick=async()=>{try{await managerCall("remove",w.phone);await loadWorkers();}catch(e){el("workerStatus").textContent=e.message||"تعذر التحديث";}};
+      row.append(label,btn);el("workersList").append(row);
+    });
+    el("workerStatus").textContent="عدد العمال: "+workers.length;
+  }catch(e){el("workerStatus").textContent=e.message||"تعذر تحميل العمال";}
+}
+el("sendCode").onclick=async()=>{
+  const email=el("managerEmail").value.trim().toLowerCase();
+  if(!email){el("loginStatus").textContent="أدخل بريد المدير.";return;}
+  el("sendCode").disabled=true;el("loginStatus").textContent="جارٍ إرسال رمز الدخول…";
+  const {error}=await db.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+  el("sendCode").disabled=false;
+  if(error){el("loginStatus").textContent="تعذر إرسال الرمز: "+error.message;return;}
+  el("otpArea").hidden=false;el("loginStatus").textContent="تم إرسال الرمز إلى البريد إذا كان الحساب مسجلاً.";
+};
+el("verifyCode").onclick=async()=>{
+  const email=el("managerEmail").value.trim().toLowerCase(),token=el("managerOtp").value.trim();
+  if(!email||!token){el("loginStatus").textContent="أدخل البريد ورمز التحقق.";return;}
+  const {data,error}=await db.auth.verifyOtp({email,token,type:"email"});
+  if(error){el("loginStatus").textContent="رمز غير صحيح أو منتهي الصلاحية.";return;}
+  await showManager();
+};
+el("addWorker").onclick=async()=>{
+  const phone=el("workerPhone").value.trim();
+  el("workerStatus").textContent="جارٍ إضافة العامل…";
+  try{await managerCall("add",phone);el("workerPhone").value="";el("workerStatus").textContent="تمت إضافة العامل وتفعيله.";await loadWorkers();}
+  catch(e){el("workerStatus").textContent=e.message||"تعذرت إضافة العامل.";}
+};
+el("managerLogout").onclick=async()=>{await db.auth.signOut();el("managerEmail").value="";el("managerOtp").value="";el("otpArea").hidden=true;await showManager();};
+db.auth.onAuthStateChange(()=>{showManager();});
+showManager();
 db.channel("catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
