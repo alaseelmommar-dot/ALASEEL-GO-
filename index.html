@@ -83,7 +83,7 @@ async function loadWorkers(){
       const btn=document.createElement("button");
       btn.textContent=w.is_active?"تعطيل":"تفعيل";
       btn.style.background=w.is_active?"#8b3540":"#236b50";
-      btn.onclick=async()=>{try{await managerCall("remove",w.phone);await loadWorkers();}catch(e){el("workerStatus").textContent=e.message||"تعذر التحديث";}};
+      btn.onclick=async()=>{try{await managerCall(w.is_active?"remove":"activate",w.phone);await loadWorkers();}catch(e){el("workerStatus").textContent=e.message||"تعذر التحديث";}};
       row.append(label,btn);el("workersList").append(row);
     });
     el("workerStatus").textContent="عدد العمال: "+workers.length;
@@ -93,7 +93,7 @@ el("sendCode").onclick=async()=>{
   const email=el("managerEmail").value.trim().toLowerCase();
   if(!email){el("loginStatus").textContent="أدخل بريد المدير.";return;}
   el("sendCode").disabled=true;el("loginStatus").textContent="جارٍ إرسال رمز الدخول…";
-  const {error}=await db.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+  const {error}=await db.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
   el("sendCode").disabled=false;
   if(error){el("loginStatus").textContent="تعذر إرسال الرمز: "+error.message;return;}
   el("otpArea").hidden=false;el("loginStatus").textContent="تم إرسال الرمز إلى البريد إذا كان الحساب مسجلاً.";
