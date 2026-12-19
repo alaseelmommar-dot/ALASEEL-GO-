@@ -25,11 +25,11 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <section class="panel" id="managerPanel">
 <h2>إدارة العمال وإضافة الصور</h2>
 <div id="managerLogin">
-<div class="notice">هذه المنطقة خاصة بالمدير فقط. سجّل الدخول ببريد المدير، وسيصلك رمز تحقق على البريد.</div>
-<input id="managerEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني للمدير" style="margin-top:10px">
-<button id="sendCode" style="margin-top:9px;width:100%">إرسال رمز الدخول</button>
-<div id="otpArea" hidden style="margin-top:10px"><input id="managerOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز التحقق"><button id="verifyCode" style="margin-top:9px;width:100%">تأكيد الدخول</button></div>
-<div id="loginStatus" class="status"></div>
+<div class="notice">دخول المدير يكون برمز تحقق يُرسل برسالة SMS إلى رقم المدير المسجّل فقط. لا يُستخدم البريد الإلكتروني لتسجيل الدخول.</div>
+<input id="managerPhone" type="tel" inputmode="tel" autocomplete="tel" value="0597752235" readonly style="margin-top:10px">
+<button id="sendCode" style="margin-top:9px;width:100%">إرسال رمز التحقق إلى هاتفي</button>
+<div id="otpArea" hidden style="margin-top:10px"><input id="managerOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز SMS"><button id="verifyCode" style="margin-top:9px;width:100%">تأكيد الدخول</button></div>
+<div id="loginStatus" class="status">إرسال رمز SMS يحتاج تفعيل مزوّد رسائل للمشروع. لن يتم استخدام البريد بديلاً عنه.</div>
 </div>
 <div id="managerTools" hidden>
 <div class="notice">أنت داخل حساب المدير. أضف رقم العامل المحلي المكوّن من 10 أرقام، أو عطّل وصول عامل.</div>
@@ -90,19 +90,18 @@ async function loadWorkers(){
   }catch(e){el("workerStatus").textContent=e.message||"تعذر تحميل العمال";}
 }
 el("sendCode").onclick=async()=>{
-  const email=el("managerEmail").value.trim().toLowerCase();
-  if(!email){el("loginStatus").textContent="أدخل بريد المدير.";return;}
-  el("sendCode").disabled=true;el("loginStatus").textContent="جارٍ إرسال رمز الدخول…";
-  const {error}=await db.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
+  const phone="+970597752235";
+  el("sendCode").disabled=true;el("loginStatus").textContent="جارٍ طلب رمز SMS…";
+  const {error}=await db.auth.signInWithOtp({phone});
   el("sendCode").disabled=false;
-  if(error){el("loginStatus").textContent="تعذر إرسال الرمز: "+error.message;return;}
-  el("otpArea").hidden=false;el("loginStatus").textContent="تم إرسال الرمز إلى البريد إذا كان الحساب مسجلاً.";
+  if(error){el("loginStatus").textContent="لم يُرسل الرمز: مزوّد SMS غير مفعّل حالياً في المشروع. لم يتم إرسال بريد إلكتروني بدلاً منه.";return;}
+  el("otpArea").hidden=false;el("loginStatus").textContent="أدخل رمز SMS الذي وصلك على هاتف المدير.";
 };
 el("verifyCode").onclick=async()=>{
-  const email=el("managerEmail").value.trim().toLowerCase(),token=el("managerOtp").value.trim();
-  if(!email||!token){el("loginStatus").textContent="أدخل البريد ورمز التحقق.";return;}
-  const {data,error}=await db.auth.verifyOtp({email,token,type:"email"});
-  if(error){el("loginStatus").textContent="رمز غير صحيح أو منتهي الصلاحية.";return;}
+  const phone="+970597752235",token=el("managerOtp").value.trim();
+  if(!token){el("loginStatus").textContent="أدخل رمز SMS.";return;}
+  const {error}=await db.auth.verifyOtp({phone,token,type:"sms"});
+  if(error){el("loginStatus").textContent="رمز SMS غير صحيح أو منتهي الصلاحية.";return;}
   await showManager();
 };
 el("addWorker").onclick=async()=>{
