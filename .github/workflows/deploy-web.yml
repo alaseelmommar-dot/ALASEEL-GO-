@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "manifest.webmanifest"
+      - "icon.svg"
+      - "sw.js"
       - ".github/workflows/deploy-web.yml"
   workflow_dispatch:
 permissions:
