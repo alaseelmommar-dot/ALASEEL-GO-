@@ -2,7 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101b35"><title>ALASEEL GO</title>
+<meta name="theme-color" content="#101b35"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ALASEEL GO">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.svg">
+<title>ALASEEL GO</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f8;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 header{background:#101b35;color:#fff;text-align:center;padding:26px 16px 22px}
@@ -13,7 +15,7 @@ h2{font-size:17px;margin:0 0 12px}.muted{color:#687386;font-size:13px;line-heigh
 input,button{font:inherit}input[type=file]{width:100%;padding:12px;border:1px dashed #9ba8ba;border-radius:12px;background:#fafbfe}
 input[type=search]{width:100%;padding:14px;border:1px solid #d8deea;border-radius:12px;background:#fff;direction:auto;font-size:16px}
 button{border:0;border-radius:12px;padding:13px 17px;background:#14274a;color:#fff;font-weight:700;width:100%;margin-top:10px}
-button:disabled{opacity:.55}progress{width:100%;height:10px;margin-top:10px;accent-color:#b8944d}
+button.secondary{background:#e9edf4;color:#253653}button:disabled{opacity:.55}progress{width:100%;height:10px;margin-top:10px;accent-color:#b8944d}
 #status{font-size:13px;margin-top:9px;color:#40516a}.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .item{border:1px solid #e3e7ef;border-radius:12px;overflow:hidden;background:#fff}.item img{width:100%;height:150px;object-fit:cover;background:#eef1f5}.item p{font-size:12px;margin:7px;overflow-wrap:anywhere}.empty{padding:18px;text-align:center;color:#788397;font-size:13px}
 footer{text-align:center;color:#8a93a3;font-size:11px;padding:14px}
@@ -22,19 +24,29 @@ footer{text-align:center;color:#8a93a3;font-size:11px;padding:14px}
 <body>
 <header><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>صنع فلسطيني</small><div class="muted" style="color:#d3d9e5;margin-top:8px">البحث الذكي داخل صور المنتجات</div></header>
 <main>
-<section class="panel"><h2>١. اختر صور المنتجات</h2><p class="muted">اختر الصور من جهازك. ستتم قراءة الكلمات والأرقام العربية والإنجليزية داخل الصور على هذا الجهاز.</p><input id="files" type="file" accept="image/*" multiple><button id="scan">ابدأ قراءة الصور</button><progress id="bar" value="0" max="100" hidden></progress><div id="status">لم تتم إضافة صور بعد.</div></section>
+<section class="panel"><h2>١. أضف صوراً من المعرض</h2><p class="muted">اختر الصور دفعة واحدة. تُحفظ الصور ونتائج القراءة على هذا الجهاز فقط، ويمكنك إضافة دفعات جديدة لاحقاً.</p><input id="files" type="file" accept="image/*" multiple><button id="scan">فهرسة الصور المختارة</button><progress id="bar" value="0" max="100" hidden></progress><div id="status">جارٍ تحميل الفهرس المحفوظ…</div></section>
 <section class="panel"><h2>٢. ابحث داخل الصور</h2><input id="query" type="search" placeholder="اكتب رقم المنتج أو كلمة من الصورة"><div id="count" class="muted" style="margin-top:9px">0 صورة مفهرسة</div></section>
-<section class="panel"><h2>نتائج البحث</h2><div id="results" class="results"><div class="empty">اختر صوراً ثم ابدأ القراءة.</div></div></section>
-<section class="panel"><p class="muted">ملاحظة: هذه نسخة ويب تجريبية. نظام iPhone لا يسمح لموقع ويب بقراءة كامل معرض الصور تلقائياً؛ يجب اختيار الصور التي تريد فهرستها. تبقى الصور ونتائج القراءة داخل جلسة المتصفح ولا تُرفع إلى خادم.</p></section>
+<section class="panel"><h2>نتائج البحث</h2><div id="results" class="results"><div class="empty">لا توجد صور مفهرسة بعد.</div></div></section>
+<section class="panel"><h2>إدارة الفهرس</h2><p class="muted">الصور تبقى محفوظة في مساحة موقع ALASEEL GO على هذا الجهاز. إذا مسحت بيانات Safari أو بيانات الموقع فقد تحتاج إلى إعادة إضافتها.</p><button id="clear" class="secondary">حذف الصور والفهرس من هذا الجهاز</button></section>
+<section class="panel"><p class="muted">تنبيه مهم: على iPhone لا يمكن لصفحة ويب قراءة كامل المعرض تلقائياً. يجب اختيار الصور من نافذة الصور. بعد اختيارها وفهرستها، تبقى محفوظة هنا للبحث لاحقاً. قراءة النصوص تحتاج اتصال إنترنت لتحميل محرك OCR، أما الصور والفهرس فلا تُرفع إلى خادم.</p></section>
 <footer>ALASEEL GO · صنع فلسطيني</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
-const picker=document.getElementById('files'), scan=document.getElementById('scan'), query=document.getElementById('query'), results=document.getElementById('results'), status=document.getElementById('status'), bar=document.getElementById('bar'), count=document.getElementById('count');
-let records=[];
+const picker=document.getElementById('files'),scan=document.getElementById('scan'),clearBtn=document.getElementById('clear'),query=document.getElementById('query'),results=document.getElementById('results'),status=document.getElementById('status'),bar=document.getElementById('bar'),count=document.getElementById('count');
+let records=[],db;
 const normalize=s=>(s||'').toLocaleLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-function render(){const q=normalize(query.value);const hits=records.filter(r=>!q||normalize(r.text).includes(q)||normalize(r.name).includes(q));count.textContent=hits.length+' نتيجة من '+records.length+' صورة مفهرسة';results.innerHTML='';if(!hits.length){results.innerHTML='<div class="empty">لا توجد نتائج مطابقة.</div>';return}for(const r of hits){const card=document.createElement('div');card.className='item';const im=document.createElement('img');im.src=r.url;im.alt=r.name;const p=document.createElement('p');p.textContent=r.name+' · '+(r.text||'لم يُستخرج نص');card.append(im,p);results.append(card)}}
-scan.addEventListener('click',async()=>{const files=[...(picker.files||[])];if(!files.length){status.textContent='اختر صورة واحدة على الأقل أولاً.';return}if(!window.Tesseract){status.textContent='تعذر تحميل محرك قراءة الصور. تحقق من اتصال الإنترنت ثم أعد فتح الصفحة.';return}scan.disabled=true;bar.hidden=false;bar.value=0;records=[];let worker;try{worker=await Tesseract.createWorker('ara+eng',1,{logger:m=>{if(m.status==='recognizing text')status.textContent='قراءة الصور… '+Math.round(m.progress*100)+'%'}});for(let i=0;i<files.length;i++){const f=files[i];try{const url=URL.createObjectURL(f);const out=await worker.recognize(f);records.push({name:f.name,url,text:out.data.text||''})}catch(e){console.warn('Could not read',f.name,e)}bar.value=(i+1)/files.length*100;status.textContent='تمت معالجة '+(i+1)+' من '+files.length+' صورة'}await worker.terminate();worker=null;status.textContent='اكتملت القراءة. تمت فهرسة '+records.length+' صورة.';render()}catch(e){status.textContent='حدث خطأ أثناء القراءة. أعد المحاولة مع عدد أقل من الصور.';if(worker)await worker.terminate()}finally{scan.disabled=false}});
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('alaseel-go-index',1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function allRecords(){return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
+function saveRecord(r){return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.objectStore('photos').put(r);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
+function clearRecords(){return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.objectStore('photos').clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+function fileId(f){return [f.name,f.size,f.lastModified].join('|')}
+function render(){const q=normalize(query.value);const hits=records.filter(r=>!q||normalize(r.text).includes(q)||normalize(r.name).includes(q));count.textContent=hits.length+' نتيجة من '+records.length+' صورة مفهرسة';results.innerHTML='';if(!hits.length){results.innerHTML='<div class="empty">لا توجد نتائج مطابقة.</div>';return}for(const r of hits){const card=document.createElement('div');card.className='item';const im=document.createElement('img');im.src=URL.createObjectURL(r.blob);im.alt=r.name;im.loading='lazy';const p=document.createElement('p');p.textContent=r.name+' · '+(r.text||'لم يُستخرج نص');card.append(im,p);results.append(card)}}
+async function loadIndex(){try{db=await openDB();records=await allRecords();render();status.textContent='الفهرس المحفوظ جاهز: '+records.length+' صورة.'}catch(e){status.textContent='تعذر فتح التخزين المحلي في هذا المتصفح.';console.error(e)}}
+scan.addEventListener('click',async()=>{const files=[...(picker.files||[])];if(!files.length){status.textContent='اختر صوراً من المعرض أولاً.';return}if(!window.Tesseract){status.textContent='تعذر تحميل محرك القراءة. تحقق من الإنترنت.';return}scan.disabled=true;bar.hidden=false;let worker,ok=0,failed=0,skipped=0;const existing=new Set(records.map(r=>r.id));const todo=files.filter(f=>!existing.has(fileId(f)));skipped=files.length-todo.length;if(!todo.length){status.textContent='كل الصور المختارة مفهرسة مسبقاً.';scan.disabled=false;return}bar.value=0;try{worker=await Tesseract.createWorker('ara+eng',1,{logger:m=>{if(m.status==='recognizing text')status.textContent='قراءة صورة… '+Math.round(m.progress*100)+'%'}});for(let i=0;i<todo.length;i++){const f=todo[i];try{const out=await worker.recognize(f);const rec={id:fileId(f),name:f.name,blob:f,text:out.data.text||'',added:Date.now()};await saveRecord(rec);records.push(rec);ok++}catch(e){failed++;console.warn('OCR failed',f.name,e)}bar.value=(i+1)/todo.length*100;status.textContent='تمت معالجة '+(i+1)+' من '+todo.length+' · نجح '+ok+' · تعذر '+failed}await worker.terminate();worker=null;render();status.textContent='انتهت الفهرسة: نجح '+ok+'، تعذر '+failed+'، كانت مفهرسة مسبقاً '+skipped+'. الإجمالي '+records.length+' صورة.'}catch(e){console.error(e);status.textContent='حدث خطأ. الصور التي حُفظت ستبقى في الفهرس ويمكنك متابعة الباقي لاحقاً.';if(worker)await worker.terminate()}finally{scan.disabled=false;picker.value=''}});
 query.addEventListener('input',render);
+clearBtn.addEventListener('click',async()=>{if(!db||!confirm('هل تريد حذف كل الصور والفهرس المحفوظين على هذا الجهاز؟'))return;await clearRecords();records=[];render();status.textContent='تم مسح الفهرس المحلي.'});
+loadIndex();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('SW',e)));
 </script>
 </body></html>
