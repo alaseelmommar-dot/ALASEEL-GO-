@@ -25,11 +25,10 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <section class="panel" id="managerPanel">
 <h2>إدارة العمال وإضافة الصور</h2>
 <div id="managerLogin">
-<div class="notice">دخول المدير يكون برمز تحقق يُرسل برسالة SMS إلى رقم المدير المسجّل فقط. لا يُستخدم البريد الإلكتروني لتسجيل الدخول.</div>
-<input id="managerPhone" type="tel" inputmode="tel" autocomplete="tel" value="0597752235" readonly style="margin-top:10px">
-<button id="sendCode" style="margin-top:9px;width:100%">إرسال رمز التحقق إلى هاتفي</button>
-<div id="otpArea" hidden style="margin-top:10px"><input id="managerOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز SMS"><button id="verifyCode" style="margin-top:9px;width:100%">تأكيد الدخول</button></div>
-<div id="loginStatus" class="status">إرسال رمز SMS يحتاج تفعيل مزوّد رسائل للمشروع. لن يتم استخدام البريد بديلاً عنه.</div>
+<div class="notice">دخول المدير يتم بإدخال رقم المدير فقط، دون رسائل SMS أو بريد إلكتروني.</div>
+<input id="managerPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="أدخل رقم المدير" style="margin-top:10px">
+<button id="managerLoginButton" style="margin-top:9px;width:100%">دخول المدير</button>
+<div id="loginStatus" class="status">أدخل رقم المدير الصحيح للمتابعة.</div>
 </div>
 <div id="managerTools" hidden>
 <div class="notice">أنت داخل حساب المدير. أضف رقم العامل المحلي المكوّن من 10 أرقام، أو عطّل وصول عامل.</div>
@@ -57,13 +56,15 @@ async function load(){el("status").textContent="جارٍ تحميل المنتج
 el("search").addEventListener("input",render);el("refresh").onclick=load;drawCats();load();
 
 const loginBox=el("managerLogin"), toolsBox=el("managerTools");
+let managerUnlocked=false;
 async function showManager(){
-  const {data:{session}}=await db.auth.getSession();
-  if(session){loginBox.hidden=true;toolsBox.hidden=false;await loadWorkers();}
-  else {loginBox.hidden=false;toolsBox.hidden=true;}
+  loginBox.hidden=managerUnlocked;
+  toolsBox.hidden=!managerUnlocked;
+  if(managerUnlocked) await loadWorkers();
 }
 async function managerCall(action,phone){
-  const {data,error}=await db.functions.invoke("worker-access",{body:{action,phone}});
+  const managerPhone=el("managerPhone").value.trim();
+  const {data,error}=await db.functions.invoke("worker-access",{body:{action,phone,managerPhone}});
   if(error) throw error;
   if(data?.error) throw new Error(data.error);
   return data;
@@ -89,20 +90,17 @@ async function loadWorkers(){
     el("workerStatus").textContent="عدد العمال: "+workers.length;
   }catch(e){el("workerStatus").textContent=e.message||"تعذر تحميل العمال";}
 }
-el("sendCode").onclick=async()=>{
-  const phone="+970597752235";
-  el("sendCode").disabled=true;el("loginStatus").textContent="جارٍ طلب رمز SMS…";
-  const {error}=await db.auth.signInWithOtp({phone});
-  el("sendCode").disabled=false;
-  if(error){el("loginStatus").textContent="لم يُرسل الرمز: مزوّد SMS غير مفعّل حالياً في المشروع. لم يتم إرسال بريد إلكتروني بدلاً منه.";return;}
-  el("otpArea").hidden=false;el("loginStatus").textContent="أدخل رمز SMS الذي وصلك على هاتف المدير.";
-};
-el("verifyCode").onclick=async()=>{
-  const phone="+970597752235",token=el("managerOtp").value.trim();
-  if(!token){el("loginStatus").textContent="أدخل رمز SMS.";return;}
-  const {error}=await db.auth.verifyOtp({phone,token,type:"sms"});
-  if(error){el("loginStatus").textContent="رمز SMS غير صحيح أو منتهي الصلاحية.";return;}
-  await showManager();
+el("managerLoginButton").onclick=async()=>{
+  const phone=el("managerPhone").value.trim();
+  el("managerLoginButton").disabled=true;
+  try{
+    await managerCall("list");
+    managerUnlocked=true;
+    el("loginStatus").textContent="تم الدخول.";
+    await showManager();
+  }catch(e){
+    el("loginStatus").textContent=e.message||"رقم المدير غير صحيح.";
+  }finally{el("managerLoginButton").disabled=false;}
 };
 el("addWorker").onclick=async()=>{
   const phone=el("workerPhone").value.trim();
@@ -110,8 +108,7 @@ el("addWorker").onclick=async()=>{
   try{await managerCall("add",phone);el("workerPhone").value="";el("workerStatus").textContent="تمت إضافة العامل وتفعيله.";await loadWorkers();}
   catch(e){el("workerStatus").textContent=e.message||"تعذرت إضافة العامل.";}
 };
-el("managerLogout").onclick=async()=>{await db.auth.signOut();el("managerEmail").value="";el("managerOtp").value="";el("otpArea").hidden=true;await showManager();};
-db.auth.onAuthStateChange(()=>{showManager();});
+el("managerLogout").onclick=async()=>{managerUnlocked=false;el("managerPhone").value="";await showManager();};
 showManager();
 db.channel("catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
