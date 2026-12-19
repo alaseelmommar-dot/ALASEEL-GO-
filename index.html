@@ -38,6 +38,26 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <button id="managerLogout" style="margin-top:10px;background:#657187">تسجيل الخروج</button>
 </div>
 </section>
+<section class="panel" id="workerPanel">
+<h2>دخول العامل وإضافة الصور</h2>
+<div id="workerLogin">
+<div class="notice">إذا كان رقمك مسجلاً لدى المدير، أدخله هنا لإضافة صور المنتجات.</div>
+<input id="workerEntryPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="اكتب رقم العامل هنا" style="margin-top:10px">
+<button id="workerLoginButton" style="margin-top:9px;width:100%">دخول العامل</button>
+<div id="workerLoginStatus" class="status">أدخل رقمك المسجل لدى المدير.</div>
+</div>
+<div id="workerTools" hidden>
+<div class="notice">اختر التصنيف ثم حدد صور المنتجات. ستظهر الصور المنشورة لجميع مستخدمي التطبيق.</div>
+<select id="workerCategory" style="width:100%;padding:12px;border:1px solid #d8deea;border-radius:11px;margin-top:10px;font:inherit">
+<option value="">اختر تصنيف المنتجات</option>
+<option>مغاسل</option><option>بطاريات</option><option>مراحيض</option><option>مرايا</option><option>إكسسوارات</option><option>شورات</option><option>شطافات</option>
+</select>
+<input id="workerImages" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple style="margin-top:10px">
+<button id="workerUploadButton" style="margin-top:9px;width:100%">رفع الصور ونشرها</button>
+<div id="workerUploadStatus" class="status"></div>
+<button id="workerLogout" style="margin-top:10px;background:#657187;width:100%">تسجيل خروج العامل</button>
+</div>
+</section>
 <footer>ALASEEL GO · يعمل على Android وiPhone</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -109,6 +129,50 @@ el("addWorker").onclick=async()=>{
   catch(e){el("workerStatus").textContent=e.message||"تعذرت إضافة العامل.";}
 };
 el("managerLogout").onclick=async()=>{managerUnlocked=false;el("managerPhone").value="";await showManager();};
+let workerUnlocked=false;
+const workerBox=el("workerLogin"), workerTools=el("workerTools");
+el("workerLoginButton").onclick=async()=>{
+ const phone=el("workerEntryPhone").value.trim();
+ el("workerLoginButton").disabled=true;
+ try{
+  const {data,error}=await db.functions.invoke("worker-access",{body:{action:"check",phone}});
+  if(error) throw error;
+  if(!data?.authorized) throw new Error("هذا الرقم غير مسجل كعامل أو تم تعطيله.");
+  workerUnlocked=true;workerBox.hidden=true;workerTools.hidden=false;
+  el("workerLoginStatus").textContent="";el("workerUploadStatus").textContent="تم التحقق من رقم العامل.";
+ }catch(e){el("workerLoginStatus").textContent=e.message||"تعذر التحقق من رقم العامل.";}
+ finally{el("workerLoginButton").disabled=false;}
+};
+el("workerUploadButton").onclick=async()=>{
+ const phone=el("workerEntryPhone").value.trim(), category=el("workerCategory").value, files=Array.from(el("workerImages").files||[]);
+ if(!workerUnlocked){el("workerUploadStatus").textContent="سجّل دخول العامل أولاً.";return;}
+ if(!category){el("workerUploadStatus").textContent="اختر تصنيف المنتجات.";return;}
+ if(!files.length){el("workerUploadStatus").textContent="اختر صورة واحدة على الأقل.";return;}
+ el("workerUploadButton").disabled=true;
+ let done=0,failed=0;
+ for(const file of files){
+  try{
+   const ext=(file.name.split(".").pop()||"jpg").toLowerCase();
+   const safeExt=["jpg","jpeg","png","webp","heic","heif"].includes(ext)?ext:"jpg";
+   const path="workers/"+crypto.randomUUID()+"."+safeExt;
+   const {data:authData,error:authError}=await db.functions.invoke("worker-access",{body:{action:"authorize-upload",workerPhone:phone,path}});
+   if(authError) throw authError;
+   if(authData?.error) throw new Error(authData.error);
+   const {error:uploadError}=await db.storage.from("catalog-products").uploadToSignedUrl(path,authData.token,file,{contentType:file.type||"image/jpeg"});
+   if(uploadError) throw uploadError;
+   const {data:pubData,error:pubError}=await db.functions.invoke("worker-access",{body:{action:"publish",workerPhone:phone,path,category}});
+   if(pubError) throw pubError;
+   if(pubData?.error) throw new Error(pubData.error);
+   done++;
+  }catch(e){failed++;console.error("worker upload failed",e);}
+  el("workerUploadStatus").textContent="تم نشر "+done+" من "+files.length+" صورة · تعذّر "+failed;
+ }
+ el("workerImages").value="";
+ await load();
+ el("workerUploadButton").disabled=false;
+};
+el("workerLogout").onclick=()=>{workerUnlocked=false;el("workerEntryPhone").value="";workerBox.hidden=false;workerTools.hidden=true;el("workerUploadStatus").textContent="";};
+
 showManager();
 db.channel("catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
