@@ -35,6 +35,16 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <div style="display:flex;gap:8px;margin-top:10px"><input id="workerPhone" inputmode="numeric" placeholder="رقم العامل مثال 059xxxxxxx"><button id="addWorker">إضافة</button></div>
 <div id="workerStatus" class="status"></div>
 <div id="workersList" style="margin-top:10px"></div>
+<div style="margin-top:18px;border-top:1px solid #e8ebf1;padding-top:14px">
+<h2>مراقبة الزيارات</h2>
+<div class="notice">تعرض الأجهزة النشطة خلال آخر دقيقتين. قد يكون وقت الخروج تقديرياً إذا أغلق الزائر التطبيق أو انقطع الإنترنت.</div>
+<select id="visitAppFilter" style="width:100%;padding:12px;border:1px solid #d8deea;border-radius:11px;margin-top:10px;font:inherit">
+<option value="">كل التطبيقات</option><option value="alaseel-go-pwa">ALASEEL GO</option><option value="alikhwan-marqa-catalog">كتالوج الإخوة ومرقة</option><option value="alaseel-go">الأصيل جو</option>
+</select>
+<button id="refreshVisits" style="margin-top:9px;width:100%">تحديث الزيارات</button>
+<div id="visitSummary" class="status">اضغط تحديث الزيارات لعرض الحركة.</div>
+<div id="visitsList" style="margin-top:10px"></div>
+</div>
 <button id="managerLogout" style="margin-top:10px;background:#657187">تسجيل الخروج</button>
 </div>
 </section>
@@ -80,7 +90,7 @@ let managerUnlocked=false;
 async function showManager(){
   loginBox.hidden=managerUnlocked;
   toolsBox.hidden=!managerUnlocked;
-  if(managerUnlocked) await loadWorkers();
+  if(managerUnlocked){ await loadWorkers(); await loadVisits(); }
 }
 async function managerCall(action,phone){
   const managerPhone=el("managerPhone").value.trim();
@@ -129,6 +139,35 @@ el("addWorker").onclick=async()=>{
   catch(e){el("workerStatus").textContent=e.message||"تعذرت إضافة العامل.";}
 };
 el("managerLogout").onclick=async()=>{managerUnlocked=false;el("managerPhone").value="";await showManager();};
+
+async function loadVisits(){
+  el("visitSummary").textContent="جارٍ تحميل الزيارات…";
+  try{
+    const appKey=el("visitAppFilter").value;
+    const data=await managerCall("visits",undefined);
+    const visits=(data.visits||[]).filter(v=>!appKey||v.app_key===appKey);
+    const active=visits.filter(v=>v.active).length;
+    el("visitSummary").textContent="الأجهزة النشطة الآن: "+active+" · إجمالي السجلات: "+visits.length;
+    el("visitsList").innerHTML="";
+    if(!visits.length){el("visitsList").textContent="لا توجد زيارات مسجلة حتى الآن.";return;}
+    visits.forEach(v=>{
+      const row=document.createElement("div");
+      row.style.cssText="padding:10px 0;border-bottom:1px solid #e8ebf1;font-size:13px;line-height:1.8";
+      const status=v.active?"داخل التطبيق":"خرج / انتهت الجلسة";
+      const appName=({"alaseel-go-pwa":"ALASEEL GO","alikhwan-marqa-catalog":"كتالوج الإخوة ومرقة","alaseel-go":"الأصيل جو"})[v.app_key]||v.app_key;
+      const fmt=x=>x?new Date(x).toLocaleString("ar-PS"):"غير متوفر";
+      const title=document.createElement("strong");
+      title.textContent=appName+" · "+v.device_type+" · "+status;
+      const details=document.createElement("div");
+      details.style.color="#687386";
+      details.textContent="الدخول: "+fmt(v.started_at)+" · آخر نشاط: "+fmt(v.last_seen_at)+(v.ended_at?" · الخروج: "+fmt(v.ended_at):"");
+      row.append(title,details);el("visitsList").append(row);
+    });
+  }catch(e){el("visitSummary").textContent=e.message||"تعذر تحميل الزيارات.";}
+}
+el("refreshVisits").onclick=loadVisits;
+el("visitAppFilter").onchange=loadVisits;
+
 let workerUnlocked=false;
 const workerBox=el("workerLogin"), workerTools=el("workerTools");
 el("workerLoginButton").onclick=async()=>{
@@ -172,6 +211,19 @@ el("workerUploadButton").onclick=async()=>{
  el("workerUploadButton").disabled=false;
 };
 el("workerLogout").onclick=()=>{workerUnlocked=false;el("workerEntryPhone").value="";workerBox.hidden=false;workerTools.hidden=true;el("workerUploadStatus").textContent="";};
+
+
+const visitAppKey="alaseel-go-pwa";
+let visitSessionId=sessionStorage.getItem("alaseel_visit_session");
+if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}
+const visitDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)?"iPhone":/Android/i.test(navigator.userAgent)?"Android":/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"كمبيوتر":"جهاز آخر";
+async function sendVisit(action){
+  try{await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice}});}catch(e){console.warn("visit tracking unavailable",e);}
+}
+sendVisit("ping");
+const visitHeartbeat=setInterval(()=>{if(document.visibilityState==="visible")sendVisit("ping");},45000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sendVisit("ping");});
+window.addEventListener("pagehide",()=>{clearInterval(visitHeartbeat);const payload=JSON.stringify({action:"leave",sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice});fetch(SUPABASE_URL+"/functions/v1/app-visit-tracking",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:payload,keepalive:true}).catch(()=>{});});
 
 showManager();
 db.channel("catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
