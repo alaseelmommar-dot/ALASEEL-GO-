@@ -124,7 +124,9 @@ el("managerLoginButton").onclick=async()=>{
   const phone=el("managerPhone").value.trim();
   el("managerLoginButton").disabled=true;
   try{
-    await managerCall("list");
+    const {data:authData,error:authError}=await db.functions.invoke("app-visit-tracking",{body:{action:"verify",managerPhone:phone}});
+    if(authError) throw authError;
+    if(authData?.error||!authData?.ok) throw new Error(authData?.error||"رقم المدير غير صحيح.");
     managerUnlocked=true;
     el("loginStatus").textContent="تم الدخول.";
     await showManager();
@@ -144,8 +146,10 @@ async function loadVisits(){
   el("visitSummary").textContent="جارٍ تحميل الزيارات…";
   try{
     const appKey=el("visitAppFilter").value;
-    const data=await managerCall("visits",undefined);
-    const visits=(data.visits||[]).filter(v=>!appKey||v.app_key===appKey);
+    const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action:"visits",managerPhone:el("managerPhone").value.trim(),appKey}});
+    if(error) throw error;
+    if(data?.error) throw new Error(data.error);
+    const visits=(data.visits||[]);
     const active=visits.filter(v=>v.active).length;
     el("visitSummary").textContent="الأجهزة النشطة الآن: "+active+" · إجمالي السجلات: "+visits.length;
     el("visitsList").innerHTML="";
