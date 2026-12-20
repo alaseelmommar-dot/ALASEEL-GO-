@@ -22,7 +22,7 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
 <section class="panel" id="locationPanel">
 <h2>مشاركة موقع الجهاز</h2>
-<div class="muted">إذا وافقت على مشاركة الموقع، سيظهر للمدير مكان هذا الجهاز على الخريطة ضمن سجل الزيارات. يمكنك رفض الطلب، ولن يتم تسجيل موقعك عند الرفض.</div>
+<div class="muted">إذا وافقت على مشاركة الموقع الدقيق، سيظهر للمدير موقع الجهاز. إذا رفضت، قد نستخدم عنوان الإنترنت لتقدير المنطقة بشكل تقريبي. لا يمكن ضمان دقة موقع IP وقد يشير إلى مدينة أو منطقة أخرى.</div>
 <button id="shareDeviceLocation" style="margin-top:10px;width:100%">مشاركة موقعي مع المدير</button>
 <div id="locationStatus" class="status">الموقع غير مشارك.</div>
 </section>
@@ -176,12 +176,13 @@ async function loadVisits(){
       const locationLine=document.createElement("div");
       locationLine.style.color="#687386";
       if(Number.isFinite(v.latitude)&&Number.isFinite(v.longitude)){
-        locationLine.textContent="الموقع: تمت مشاركته · دقة الجهاز نحو "+(Number.isFinite(v.accuracy_m)?Math.round(v.accuracy_m)+" متر":"غير محددة")+" · ";
+        const approximate=v.location_source==="ip_approximate";
+        locationLine.textContent=(approximate?"الموقع التقريبي من عنوان الإنترنت":"الموقع الدقيق بموافقة صاحب الجهاز")+(v.location_label?" · "+v.location_label:"")+(approximate?" · قد لا يكون دقيقاً":" · دقة الجهاز نحو "+(Number.isFinite(v.accuracy_m)?Math.round(v.accuracy_m)+" متر":"غير محددة"))+" · ";
         const mapLink=document.createElement("a");
         mapLink.href="https://www.google.com/maps?q="+encodeURIComponent(v.latitude+","+v.longitude);
         mapLink.target="_blank";mapLink.rel="noopener noreferrer";mapLink.textContent="فتح الموقع على الخريطة";
         locationLine.append(mapLink);
-      }else{locationLine.textContent="الموقع: لم تتم مشاركته من هذا الجهاز.";}
+      }else{locationLine.textContent="تعذر تقدير موقع الجهاز من عنوان الإنترنت.";}
       row.append(title,worker,details,locationLine);el("visitsList").append(row);
     });
   }catch(e){el("visitSummary").textContent=e.message||"تعذر تحميل الزيارات.";}
