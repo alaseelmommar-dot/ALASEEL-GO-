@@ -17,6 +17,19 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 </style>
 </head>
 <body>
+<script>
+(function(){
+  var ua=navigator.userAgent||"";
+  var platform=navigator.userAgentData&&navigator.userAgentData.platform?navigator.userAgentData.platform:(navigator.platform||"");
+  var ipad=/iPad/i.test(ua)||(platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  var mobile=/Android|iPhone|iPod|Windows Phone|Mobile/i.test(ua);
+  var desktop=!ipad&&!mobile&&(/Windows NT|Macintosh|Mac OS X|X11|Linux x86_64|CrOS/i.test(ua)||/Win32|Win64|MacIntel|Linux x86_64/i.test(platform));
+  if(desktop){
+    document.documentElement.style.cssText="background:#101b35;color:#fff";
+    document.write('<style>body>*:not(#desktopBlock){display:none!important}#desktopBlock{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font:700 20px/1.9 sans-serif;color:#fff;background:#101b35}</style><div id="desktopBlock" role="alert">عذراً، الدخول إلى هذا التطبيق مسموح من أجهزة الهواتف فقط.<br>استخدم هاتف Android أو iPhone.</div>');
+  }
+})();
+</script>
 <header><div class="company-name">شركة الإخوة ومرقة للأدوات الصحية</div><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>كتالوج المنتجات والبحث السريع</small></header>
 <main>
 <section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
