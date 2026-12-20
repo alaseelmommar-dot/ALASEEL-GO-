@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alaseel-go-shell-v10';
+const CACHE_NAME = 'alaseel-go-shell-v12';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
