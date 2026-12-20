@@ -14,9 +14,10 @@ input,button{font:inherit}input{width:100%;padding:13px;border:1px solid #d8deea
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.item{border:1px solid #e3e7ef;border-radius:12px;overflow:hidden;background:white}.item img{width:100%;height:165px;object-fit:contain;background:#f7f8fa}.item p{font-size:13px;margin:8px;overflow-wrap:anywhere}.empty{text-align:center;padding:22px;color:#778397;font-size:13px}
 .status{font-size:13px;margin-top:8px;color:#40516a}.topline{display:flex;align-items:center;justify-content:space-between;gap:10px}.topline button{width:auto;margin:0}.notice{background:#fff8e8;border:1px solid #f0dfb8;border-radius:11px;padding:11px;color:#73551b;font-size:13px;line-height:1.7}
 footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
-</style>
+.entry-gate{position:fixed;inset:0;z-index:99999;background:#101b35;display:flex;align-items:center;justify-content:center;padding:22px}.entry-card{width:min(100%,420px);background:#fff;border-radius:20px;padding:24px;box-shadow:0 20px 60px #0005;text-align:center}.entry-card h2{color:#14274a;font-size:23px;margin:0 0 10px}.entry-card p{color:#687386;font-size:14px;line-height:1.7;margin:0 0 18px}.entry-card input{margin-bottom:12px}.entry-card button{width:100%;padding:14px;font-size:17px}.entry-error{color:#b42318;font-size:13px;margin-top:9px;min-height:20px}body:not(.entered) header,body:not(.entered) main{display:none!important}</style>
 </head>
 <body>
+<div id="entryGate" class="entry-gate"><div class="entry-card"><h2>اكتب اسمك للدخول</h2><p>اكتب أي اسم تريد، ثم اضغط دخول لفتح التطبيق.</p><input id="visitorNameInput" type="text" maxlength="80" autocomplete="name" placeholder="اكتب اسمك هنا"><button id="visitorEnterButton">دخول</button><div id="visitorNameError" class="entry-error"></div></div></div>
 <script>
 (function(){
   var ua=navigator.userAgent||"";
@@ -33,12 +34,6 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <header><div class="company-name">شركة الإخوة ومرقة للأدوات الصحية</div><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>كتالوج المنتجات والبحث السريع</small></header>
 <main>
 <section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
-<section class="panel" id="locationPanel">
-<h2>مشاركة موقع الجهاز</h2>
-<div class="muted">إذا وافقت على مشاركة الموقع الدقيق، سيظهر للمدير موقع الجهاز. إذا رفضت، قد نستخدم عنوان الإنترنت لتقدير المنطقة بشكل تقريبي. لا يمكن ضمان دقة موقع IP وقد يشير إلى مدينة أو منطقة أخرى.</div>
-<button id="shareDeviceLocation" style="margin-top:10px;width:100%">مشاركة موقعي مع المدير</button>
-<div id="locationStatus" class="status">الموقع غير مشارك.</div>
-</section>
 <section class="panel"><h2>التصنيفات</h2><div id="categories" class="categories"></div></section>
 <section class="panel"><div class="topline"><h2>المنتجات</h2><span id="count" class="muted">0 منتج</span></div><div id="results" class="grid"><div class="empty">جارٍ تحميل المنتجات…</div></div></section>
 <section class="panel" id="managerPanel">
@@ -179,7 +174,7 @@ async function loadVisits(){
       const row=document.createElement("div");
       row.style.cssText="padding:10px 0;border-bottom:1px solid #e8ebf1;font-size:13px;line-height:1.8";
       const status=v.active?"داخل التطبيق":"خرج / انتهت الجلسة";
-      const workerLabel=v.worker_phone?"رقم العامل: "+v.worker_phone:"زائر أو عامل لم يسجّل رقمه";
+      const workerLabel="الاسم: "+(v.visitor_name||"غير مسجل")+(v.worker_phone?" · رقم العامل: "+v.worker_phone:"");
       const appName=({"alaseel-go-pwa":"ALASEEL GO","alikhwan-marqa-catalog":"كتالوج الإخوة ومرقة","alaseel-go":"الأصيل جو"})[v.app_key]||v.app_key;
       const fmt=x=>x?new Date(x).toLocaleString("ar-PS"):"غير متوفر";
       const title=document.createElement("strong");
@@ -188,22 +183,12 @@ async function loadVisits(){
       const details=document.createElement("div");
       details.style.color="#687386";
       details.textContent="الدخول: "+fmt(v.started_at)+" · آخر نشاط: "+fmt(v.last_seen_at)+(v.ended_at?" · الخروج: "+fmt(v.ended_at):"");
-      const locationLine=document.createElement("div");
-      locationLine.style.color="#687386";
-      if(Number.isFinite(v.latitude)&&Number.isFinite(v.longitude)){
-        const approximate=v.location_source==="ip_approximate";
-        locationLine.textContent=(approximate?"الموقع التقريبي من عنوان الإنترنت":"الموقع الدقيق بموافقة صاحب الجهاز")+(v.location_label?" · "+v.location_label:"")+(approximate?" · قد لا يكون دقيقاً":" · دقة الجهاز نحو "+(Number.isFinite(v.accuracy_m)?Math.round(v.accuracy_m)+" متر":"غير محددة"))+" · ";
-        const mapLink=document.createElement("a");
-        mapLink.href="https://www.google.com/maps?q="+encodeURIComponent(v.latitude+","+v.longitude);
-        mapLink.target="_blank";mapLink.rel="noopener noreferrer";mapLink.textContent="فتح الموقع على الخريطة";
-        locationLine.append(mapLink);
-      }else{locationLine.textContent="تعذر تقدير موقع الجهاز من عنوان الإنترنت.";}
       const deviceLine=document.createElement("div");
       deviceLine.style.color="#263754";
       const brand=v.device_brand||"نوع الشركة غير معروف";
       const model=v.device_model||"الموديل غير متاح";
       deviceLine.textContent="الجهاز: "+brand+" · "+model+" · النظام: "+(v.operating_system||"غير معروف")+" · المتصفح: "+(v.browser_name||"غير معروف");
-      row.append(title,worker,deviceLine,details,locationLine);el("visitsList").append(row);
+      row.append(title,worker,deviceLine,details);el("visitsList").append(row);
     });
   }catch(e){el("visitSummary").textContent=e.message||"تعذر تحميل الزيارات.";}
 }
@@ -258,6 +243,9 @@ el("workerLogout").onclick=()=>{workerUnlocked=false;visitWorkerPhone="";el("wor
 
 
 const visitAppKey="alaseel-go-pwa";
+let visitorName="";
+el("visitorEnterButton").onclick=()=>{const value=el("visitorNameInput").value.trim();if(!value){el("visitorNameError").textContent="اكتب اسماً أولاً حتى لو كان أي اسم.";el("visitorNameInput").focus();return;}visitorName=value;el("entryGate").remove();document.body.classList.add("entered");sendVisit("ping");};
+el("visitorNameInput").addEventListener("keydown",e=>{if(e.key==="Enter")el("visitorEnterButton").click();});
 let visitSessionId="";
 try{visitSessionId=localStorage.getItem("alaseel_visit_session")||"";if(!visitSessionId){visitSessionId=crypto.randomUUID();localStorage.setItem("alaseel_visit_session",visitSessionId);}}catch{visitSessionId=sessionStorage.getItem("alaseel_visit_session")||"";if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}}
 const visitUA=navigator.userAgent||"";
@@ -285,61 +273,18 @@ async function collectDeviceInfo(){
   return info;
 }
 const visitDeviceInfoPromise=collectDeviceInfo().then(info=>(visitDeviceInfo=info));
-async function sendVisit(action,location=null){
+async function sendVisit(action){
+  if(!visitorName)return false;
   try{
     const deviceInfo=visitDeviceInfo||await visitDeviceInfoPromise;
-    const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,deviceInfo,workerPhone:visitWorkerPhone,location}});
+    const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,deviceInfo,visitorName,workerPhone:visitWorkerPhone}});
     if(error)throw error;return !!data?.ok;
   }catch(e){console.warn("visit tracking unavailable",e);return false;}
 }
-el("shareDeviceLocation").onclick=()=>{
-  const status=el("locationStatus");
-  if(!navigator.geolocation){status.textContent="هذا المتصفح لا يدعم تحديد الموقع.";return;}
-  status.textContent="جارٍ البحث عن أدق موقع متاح من الهاتف… أبقِ الصفحة مفتوحة وشغّل خدمات الموقع.";
-  el("shareDeviceLocation").disabled=true;
-  let watchId=null, best=null, finished=false, timer=null;
-  const finish=async()=>{
-    if(finished)return; finished=true;
-    if(watchId!==null)navigator.geolocation.clearWatch(watchId);
-    if(timer!==null)clearTimeout(timer);
-    if(!best){
-      status.textContent="لم نتمكن من الحصول على موقع الجهاز. شغّل GPS واسمح بإذن الموقع ثم حاول مجدداً.";
-      el("shareDeviceLocation").disabled=false;return;
-    }
-    const location={latitude:best.coords.latitude,longitude:best.coords.longitude,accuracy:best.coords.accuracy};
-    status.textContent="تم تحديد الموقع بدقة تقريبية "+Math.round(best.coords.accuracy)+" متر. جارٍ حفظه…";
-    const saved=await sendVisit("ping",location);
-    status.textContent=saved
-      ?"تم تحديث موقع الجهاز على الخريطة. دقة القراءة: نحو "+Math.round(best.coords.accuracy)+" متر."
-      :"تم تحديد الموقع لكن تعذر حفظه. تحقق من الإنترنت وحاول مجدداً.";
-    if(saved)el("shareDeviceLocation").textContent="تحديث موقعي";
-    el("shareDeviceLocation").disabled=false;
-  };
-  watchId=navigator.geolocation.watchPosition(position=>{
-    if(!best||position.coords.accuracy<best.coords.accuracy)best=position;
-    status.textContent="جارٍ تحسين دقة الموقع… أفضل دقة حتى الآن: نحو "+Math.round(best.coords.accuracy)+" متر.";
-    if(best.coords.accuracy<=25)finish();
-  },error=>{
-    if(error.code===1){
-      if(watchId!==null)navigator.geolocation.clearWatch(watchId);
-      if(timer!==null)clearTimeout(timer);
-      finished=true;
-      status.textContent="لم تتم مشاركة الموقع لأن الإذن رُفض. اسمح للموقع الدقيق من إعدادات المتصفح.";
-      el("shareDeviceLocation").disabled=false;
-    }else if(!best){
-      if(watchId!==null)navigator.geolocation.clearWatch(watchId);
-      if(timer!==null)clearTimeout(timer);
-      finished=true;
-      status.textContent="تعذر تحديد موقع الجهاز. تأكد من تشغيل GPS والإنترنت وحاول مجدداً.";
-      el("shareDeviceLocation").disabled=false;
-    }
-  },{enableHighAccuracy:true,timeout:35000,maximumAge:0});
-  timer=setTimeout(finish,25000);
-};
 sendVisit("ping");
 const visitHeartbeat=setInterval(()=>{if(document.visibilityState==="visible")sendVisit("ping");},45000);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sendVisit("ping");});
-window.addEventListener("pagehide",()=>{clearInterval(visitHeartbeat);const payload=JSON.stringify({action:"leave",sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice});fetch(SUPABASE_URL+"/functions/v1/app-visit-tracking",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:payload,keepalive:true}).catch(()=>{});});
+window.addEventListener("pagehide",()=>{clearInterval(visitHeartbeat);if(!visitorName)return;const payload=JSON.stringify({action:"leave",sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice});fetch(SUPABASE_URL+"/functions/v1/app-visit-tracking",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:payload,keepalive:true}).catch(()=>{});});
 
 showManager();
 db.channel("catalog-live").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
