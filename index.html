@@ -170,7 +170,9 @@ async function loadVisits(){
     if(data?.error) throw new Error(data.error);
     const visits=(data.visits||[]);
     const active=visits.filter(v=>v.active).length;
-    el("visitSummary").textContent="الأجهزة النشطة الآن: "+active+" · إجمالي السجلات: "+visits.length;
+    const brandCounts={};visits.forEach(v=>{const brand=v.device_brand||"غير معروف";brandCounts[brand]=(brandCounts[brand]||0)+(Number(v.visit_count)||1);});
+    const topBrands=Object.entries(brandCounts).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([brand,count])=>brand+" ("+count+")").join(" · ");
+    el("visitSummary").textContent="الأجهزة النشطة الآن: "+active+" · إجمالي السجلات: "+visits.length+(topBrands?" · أكثر الأنواع تسجيلاً: "+topBrands:"");
     el("visitsList").innerHTML="";
     if(!visits.length){el("visitsList").textContent="لا توجد زيارات مسجلة حتى الآن.";return;}
     visits.forEach(v=>{
@@ -196,7 +198,12 @@ async function loadVisits(){
         mapLink.target="_blank";mapLink.rel="noopener noreferrer";mapLink.textContent="فتح الموقع على الخريطة";
         locationLine.append(mapLink);
       }else{locationLine.textContent="تعذر تقدير موقع الجهاز من عنوان الإنترنت.";}
-      row.append(title,worker,details,locationLine);el("visitsList").append(row);
+      const deviceLine=document.createElement("div");
+      deviceLine.style.color="#263754";
+      const brand=v.device_brand||"نوع الشركة غير معروف";
+      const model=v.device_model||"الموديل غير متاح";
+      deviceLine.textContent="الجهاز: "+brand+" · "+model+" · النظام: "+(v.operating_system||"غير معروف")+" · المتصفح: "+(v.browser_name||"غير معروف");
+      row.append(title,worker,deviceLine,details,locationLine);el("visitsList").append(row);
     });
   }catch(e){el("visitSummary").textContent=e.message||"تعذر تحميل الزيارات.";}
 }
