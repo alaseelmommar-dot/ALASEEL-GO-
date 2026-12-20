@@ -20,6 +20,12 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <header><div class="company-name">شركة الإخوة ومرقة للأدوات الصحية</div><div class="logo">A·G</div><h1>ALASEEL GO</h1><small>كتالوج المنتجات والبحث السريع</small></header>
 <main>
 <section class="panel"><div class="topline"><h2>كتالوج المنتجات</h2><button id="refresh">تحديث</button></div><input id="search" type="search" placeholder="ابحث باسم المنتج أو رقمه أو نوعه"><div id="status" class="status">جارٍ الاتصال بالكتالوج المشترك…</div></section>
+<section class="panel" id="locationPanel">
+<h2>مشاركة موقع الجهاز</h2>
+<div class="muted">إذا وافقت على مشاركة الموقع، سيظهر للمدير مكان هذا الجهاز على الخريطة ضمن سجل الزيارات. يمكنك رفض الطلب، ولن يتم تسجيل موقعك عند الرفض.</div>
+<button id="shareDeviceLocation" style="margin-top:10px;width:100%">مشاركة موقعي مع المدير</button>
+<div id="locationStatus" class="status">الموقع غير مشارك.</div>
+</section>
 <section class="panel"><h2>التصنيفات</h2><div id="categories" class="categories"></div></section>
 <section class="panel"><div class="topline"><h2>المنتجات</h2><span id="count" class="muted">0 منتج</span></div><div id="results" class="grid"><div class="empty">جارٍ تحميل المنتجات…</div></div></section>
 <section class="panel" id="managerPanel">
@@ -167,7 +173,16 @@ async function loadVisits(){
       const details=document.createElement("div");
       details.style.color="#687386";
       details.textContent="الدخول: "+fmt(v.started_at)+" · آخر نشاط: "+fmt(v.last_seen_at)+(v.ended_at?" · الخروج: "+fmt(v.ended_at):"");
-      row.append(title,worker,details);el("visitsList").append(row);
+      const locationLine=document.createElement("div");
+      locationLine.style.color="#687386";
+      if(Number.isFinite(v.latitude)&&Number.isFinite(v.longitude)){
+        locationLine.textContent="الموقع: تمت مشاركته · دقة الجهاز نحو "+(Number.isFinite(v.accuracy_m)?Math.round(v.accuracy_m)+" متر":"غير محددة")+" · ";
+        const mapLink=document.createElement("a");
+        mapLink.href="https://www.google.com/maps?q="+encodeURIComponent(v.latitude+","+v.longitude);
+        mapLink.target="_blank";mapLink.rel="noopener noreferrer";mapLink.textContent="فتح الموقع على الخريطة";
+        locationLine.append(mapLink);
+      }else{locationLine.textContent="الموقع: لم تتم مشاركته من هذا الجهاز.";}
+      row.append(title,worker,details,locationLine);el("visitsList").append(row);
     });
   }catch(e){el("visitSummary").textContent=e.message||"تعذر تحميل الزيارات.";}
 }
@@ -225,9 +240,22 @@ const visitAppKey="alaseel-go-pwa";
 let visitSessionId=sessionStorage.getItem("alaseel_visit_session");
 if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}
 const visitDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)?"iPhone":/Android/i.test(navigator.userAgent)?"Android":/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"كمبيوتر":"جهاز آخر";
-async function sendVisit(action){
-  try{await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,workerPhone:visitWorkerPhone}});}catch(e){console.warn("visit tracking unavailable",e);}
+async function sendVisit(action,location=null){
+  try{await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,workerPhone:visitWorkerPhone,location}});}catch(e){console.warn("visit tracking unavailable",e);}
 }
+el("shareDeviceLocation").onclick=()=>{
+  const status=el("locationStatus");
+  if(!navigator.geolocation){status.textContent="هذا المتصفح لا يدعم تحديد الموقع.";return;}
+  status.textContent="بانتظار موافقتك على مشاركة الموقع من نافذة المتصفح…";
+  navigator.geolocation.getCurrentPosition(position=>{
+    const location={latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy};
+    sendVisit("ping",location);
+    status.textContent="تمت مشاركة موقع هذا الجهاز مع المدير. يمكنك إغلاق هذه الرسالة.";
+    el("shareDeviceLocation").textContent="تحديث موقعي";
+  },error=>{
+    status.textContent=error.code===1?"لم تتم مشاركة الموقع لأن الإذن رُفض. يمكنك السماح به من إعدادات المتصفح.":"تعذر تحديد الموقع الآن. تأكد من تشغيل خدمة الموقع وحاول مجدداً.";
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+};
 sendVisit("ping");
 const visitHeartbeat=setInterval(()=>{if(document.visibilityState==="visible")sendVisit("ping");},45000);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sendVisit("ping");});
