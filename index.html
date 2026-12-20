@@ -264,8 +264,33 @@ const visitUA=navigator.userAgent||"";
 const visitPlatform=navigator.userAgentData?.platform||navigator.platform||"";
 const visitIsIPad=/iPad/i.test(visitUA)||(visitPlatform==="MacIntel"&&navigator.maxTouchPoints>1);
 const visitDevice=visitIsIPad?"iPad":/iPhone|iPod/i.test(visitUA)?"iPhone":/Android/i.test(visitUA)?"Android":/Windows|Macintosh|Linux|CrOS/i.test(visitUA)?"كمبيوتر":"جهاز آخر";
+let visitDeviceInfo=null;
+async function collectDeviceInfo(){
+  const info={};
+  try{
+    const uaData=navigator.userAgentData;
+    if(uaData){
+      info.brands=(uaData.brands||[]).map(x=>x.brand);
+      info.mobile=!!uaData.mobile;
+      info.platform=uaData.platform||"";
+      if(typeof uaData.getHighEntropyValues==="function"){
+        const high=await uaData.getHighEntropyValues(["model","platformVersion","fullVersionList"]);
+        info.model=high.model||"";
+        info.platformVersion=high.platformVersion||"";
+        info.fullVersionList=high.fullVersionList||[];
+      }
+    }
+  }catch(e){console.warn("device hints unavailable",e);}
+  info.userAgent=visitUA;
+  return info;
+}
+const visitDeviceInfoPromise=collectDeviceInfo().then(info=>(visitDeviceInfo=info));
 async function sendVisit(action,location=null){
-  try{const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,workerPhone:visitWorkerPhone,location}});if(error)throw error;return !!data?.ok;}catch(e){console.warn("visit tracking unavailable",e);return false;}
+  try{
+    const deviceInfo=visitDeviceInfo||await visitDeviceInfoPromise;
+    const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,deviceInfo,workerPhone:visitWorkerPhone,location}});
+    if(error)throw error;return !!data?.ok;
+  }catch(e){console.warn("visit tracking unavailable",e);return false;}
 }
 el("shareDeviceLocation").onclick=()=>{
   const status=el("locationStatus");
