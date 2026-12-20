@@ -238,9 +238,10 @@ el("workerLogout").onclick=()=>{workerUnlocked=false;visitWorkerPhone="";el("wor
 
 
 const visitAppKey="alaseel-go-pwa";
-let visitSessionId=sessionStorage.getItem("alaseel_visit_session");
-if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}
-const visitDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)?"iPhone":/Android/i.test(navigator.userAgent)?"Android":/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"كمبيوتر":"جهاز آخر";
+let visitSessionId="";
+try{visitSessionId=localStorage.getItem("alaseel_visit_session")||"";if(!visitSessionId){visitSessionId=crypto.randomUUID();localStorage.setItem("alaseel_visit_session",visitSessionId);}}catch{visitSessionId=sessionStorage.getItem("alaseel_visit_session")||"";if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}}
+const visitUA=navigator.userAgent||"";
+const visitDevice=/iPhone|iPad|iPod/i.test(visitUA)?"iPhone":(navigator.userAgentData?.mobile||/Android/i.test(visitUA))?"Android":/Windows|Macintosh|Linux|CrOS/i.test(visitUA)?"كمبيوتر":"جهاز آخر";
 async function sendVisit(action,location=null){
   try{const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,workerPhone:visitWorkerPhone,location}});if(error)throw error;return !!data?.ok;}catch(e){console.warn("visit tracking unavailable",e);return false;}
 }
