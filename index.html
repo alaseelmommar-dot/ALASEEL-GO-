@@ -26,7 +26,7 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
   var desktop=!ipad&&!mobile&&(/Windows NT|Macintosh|Mac OS X|X11|Linux x86_64|CrOS/i.test(ua)||/Win32|Win64|MacIntel|Linux x86_64/i.test(platform));
   if(desktop){
     document.documentElement.style.cssText="background:#101b35;color:#fff";
-    document.write('<style>body>*:not(#desktopBlock){display:none!important}#desktopBlock{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font:700 20px/1.9 sans-serif;color:#fff;background:#101b35}</style><div id="desktopBlock" role="alert">عذراً، الدخول إلى هذا التطبيق مسموح من أجهزة الهواتف فقط.<br>استخدم هاتف Android أو iPhone.</div>');
+    document.write('<style>body>*:not(#desktopBlock){display:none!important}#desktopBlock{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font:700 20px/1.9 sans-serif;color:#fff;background:#101b35}</style><div id="desktopBlock" role="alert">عذراً، الدخول إلى هذا التطبيق مسموح من أجهزة الهواتف فقط.<br>استخدم هاتف Android أو iPhone أو جهاز iPad.</div>');
   }
 })();
 </script>
@@ -87,7 +87,7 @@ footer{text-align:center;color:#8992a2;font-size:11px;padding:15px}
 <button id="workerLogout" style="margin-top:10px;background:#657187;width:100%">تسجيل خروج العامل</button>
 </div>
 </section>
-<footer>ALASEEL GO · يعمل على Android وiPhone</footer>
+<footer>ALASEEL GO · يعمل على Android وiPhone وiPad</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -261,7 +261,9 @@ const visitAppKey="alaseel-go-pwa";
 let visitSessionId="";
 try{visitSessionId=localStorage.getItem("alaseel_visit_session")||"";if(!visitSessionId){visitSessionId=crypto.randomUUID();localStorage.setItem("alaseel_visit_session",visitSessionId);}}catch{visitSessionId=sessionStorage.getItem("alaseel_visit_session")||"";if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}}
 const visitUA=navigator.userAgent||"";
-const visitDevice=/iPhone|iPad|iPod/i.test(visitUA)?"iPhone":(navigator.userAgentData?.mobile||/Android/i.test(visitUA))?"Android":/Windows|Macintosh|Linux|CrOS/i.test(visitUA)?"كمبيوتر":"جهاز آخر";
+const visitPlatform=navigator.userAgentData?.platform||navigator.platform||"";
+const visitIsIPad=/iPad/i.test(visitUA)||(visitPlatform==="MacIntel"&&navigator.maxTouchPoints>1);
+const visitDevice=visitIsIPad?"iPad":/iPhone|iPod/i.test(visitUA)?"iPhone":/Android/i.test(visitUA)?"Android":/Windows|Macintosh|Linux|CrOS/i.test(visitUA)?"كمبيوتر":"جهاز آخر";
 async function sendVisit(action,location=null){
   try{const {data,error}=await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,workerPhone:visitWorkerPhone,location}});if(error)throw error;return !!data?.ok;}catch(e){console.warn("visit tracking unavailable",e);return false;}
 }
