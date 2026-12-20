@@ -158,14 +158,16 @@ async function loadVisits(){
       const row=document.createElement("div");
       row.style.cssText="padding:10px 0;border-bottom:1px solid #e8ebf1;font-size:13px;line-height:1.8";
       const status=v.active?"داخل التطبيق":"خرج / انتهت الجلسة";
+      const workerLabel=v.worker_phone?"رقم العامل: "+v.worker_phone:"زائر أو عامل لم يسجّل رقمه";
       const appName=({"alaseel-go-pwa":"ALASEEL GO","alikhwan-marqa-catalog":"كتالوج الإخوة ومرقة","alaseel-go":"الأصيل جو"})[v.app_key]||v.app_key;
       const fmt=x=>x?new Date(x).toLocaleString("ar-PS"):"غير متوفر";
       const title=document.createElement("strong");
       title.textContent=appName+" · "+v.device_type+" · "+status;
+      const worker=document.createElement("div");worker.style.color="#263754";worker.style.fontWeight="700";worker.textContent=workerLabel;
       const details=document.createElement("div");
       details.style.color="#687386";
       details.textContent="الدخول: "+fmt(v.started_at)+" · آخر نشاط: "+fmt(v.last_seen_at)+(v.ended_at?" · الخروج: "+fmt(v.ended_at):"");
-      row.append(title,details);el("visitsList").append(row);
+      row.append(title,worker,details);el("visitsList").append(row);
     });
   }catch(e){el("visitSummary").textContent=e.message||"تعذر تحميل الزيارات.";}
 }
@@ -173,6 +175,7 @@ el("refreshVisits").onclick=loadVisits;
 el("visitAppFilter").onchange=loadVisits;
 
 let workerUnlocked=false;
+let visitWorkerPhone="";
 const workerBox=el("workerLogin"), workerTools=el("workerTools");
 el("workerLoginButton").onclick=async()=>{
  const phone=el("workerEntryPhone").value.trim();
@@ -181,7 +184,8 @@ el("workerLoginButton").onclick=async()=>{
   const {data,error}=await db.functions.invoke("worker-access",{body:{action:"check",phone}});
   if(error) throw error;
   if(!data?.authorized) throw new Error("هذا الرقم غير مسجل كعامل أو تم تعطيله.");
-  workerUnlocked=true;workerBox.hidden=true;workerTools.hidden=false;
+  workerUnlocked=true;visitWorkerPhone=phone;workerBox.hidden=true;workerTools.hidden=false;
+  if(typeof sendVisit==="function")sendVisit("ping");
   el("workerLoginStatus").textContent="";el("workerUploadStatus").textContent="تم التحقق من رقم العامل.";
  }catch(e){el("workerLoginStatus").textContent=e.message||"تعذر التحقق من رقم العامل.";}
  finally{el("workerLoginButton").disabled=false;}
@@ -214,7 +218,7 @@ el("workerUploadButton").onclick=async()=>{
  await load();
  el("workerUploadButton").disabled=false;
 };
-el("workerLogout").onclick=()=>{workerUnlocked=false;el("workerEntryPhone").value="";workerBox.hidden=false;workerTools.hidden=true;el("workerUploadStatus").textContent="";};
+el("workerLogout").onclick=()=>{workerUnlocked=false;visitWorkerPhone="";el("workerEntryPhone").value="";workerBox.hidden=false;workerTools.hidden=true;el("workerUploadStatus").textContent="";if(typeof sendVisit==="function")sendVisit("ping");};
 
 
 const visitAppKey="alaseel-go-pwa";
@@ -222,7 +226,7 @@ let visitSessionId=sessionStorage.getItem("alaseel_visit_session");
 if(!visitSessionId){visitSessionId=crypto.randomUUID();sessionStorage.setItem("alaseel_visit_session",visitSessionId);}
 const visitDevice=/iPhone|iPad|iPod/i.test(navigator.userAgent)?"iPhone":/Android/i.test(navigator.userAgent)?"Android":/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"كمبيوتر":"جهاز آخر";
 async function sendVisit(action){
-  try{await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice}});}catch(e){console.warn("visit tracking unavailable",e);}
+  try{await db.functions.invoke("app-visit-tracking",{body:{action,sessionId:visitSessionId,appKey:visitAppKey,deviceType:visitDevice,workerPhone:visitWorkerPhone}});}catch(e){console.warn("visit tracking unavailable",e);}
 }
 sendVisit("ping");
 const visitHeartbeat=setInterval(()=>{if(document.visibilityState==="visible")sendVisit("ping");},45000);
